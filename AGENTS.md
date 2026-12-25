@@ -63,3 +63,6 @@
   EvidenceRef is not verified file evidence. See docs/P1_METER_REPLACEMENT_MOVE_OUT.md.
 
 - VPS has 4 GB RAM: run browser/build/coverage gates sequentially in finite QA jobs with resource limits; never restart unrelated services to free resources.
+
+- Production is `compose.production.yml` on apartme.makmarket.io; read docs/PRODUCTION.md. Startup is fail-closed on private evidence storage, ClamAV, HTTPS and secure cookies: never weaken those checks to make it start.
+- Plan limits (docs/SUBSCRIPTIONS.md) are enforced on the server with assertPlanLimitTx inside the write transaction. New countable resources or paid features must use it; hiding a button is not a limit. Never activate a plan without a SUPER_ADMIN decision.

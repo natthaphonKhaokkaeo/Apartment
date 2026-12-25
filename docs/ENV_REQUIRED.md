@@ -18,7 +18,7 @@ Real LINE Login / LIFF Sandbox E2E is **blocked** until these values and the rea
 
 | Variable | Status | Instructions |
 |---|---|---|
-| `NODE_ENV` | Used | development in DEV. Production intentionally fails startup until private production storage and security review are implemented |
+| `NODE_ENV` | Used | development in DEV. production starts only when the checks in docs/PRODUCTION.md pass |
 | `APARTMENT_DB_PASSWORD` | Used by infra/compose.dev.yaml | Strong random password already privately generated on the VPS. Do not disclose or commit |
 | `DATABASE_URL` | Used | Dedicated Apartment PostgreSQL connection string; sensitive |
 | `HOST` | Used | 127.0.0.1 in DEV; only expose through secure proxy later |
@@ -88,7 +88,7 @@ No additional environment variables or credentials are required. The API depends
 No new ENV / external API key is required. The authorized organization owner sets a 10-digit Thai mobile or 13-digit tax/national PromptPay proxy via the property Payment Settings UI, not in environment files. App bank-registration verification and real bank-app scan are **not implemented**. LINE Login and HTTPS remain separate sandbox ENV requirements.
 
 ## J. Optional P3 malware scanner
-DEV default: EVIDENCE_MALWARE_SCANNER=disabled (images explicitly NOT virus scanned). To enable actual scanner: EVIDENCE_MALWARE_SCANNER=clamav, CLAMAV_HOST=127.0.0.1, CLAMAV_PORT=3310, CLAMAV_TIMEOUT_MS=5000. Provision clamd and signature updates separately on a private network; mock TCP tests only so far. No scanner secret key required. Production startup remains blocked.
+DEV default: EVIDENCE_MALWARE_SCANNER=disabled (images explicitly NOT virus scanned). To enable actual scanner: EVIDENCE_MALWARE_SCANNER=clamav, CLAMAV_HOST=127.0.0.1, CLAMAV_PORT=3310, CLAMAV_TIMEOUT_MS=5000. Provision clamd and signature updates separately on a private network; mock TCP tests only so far. No scanner secret key required. Production requires it.
 
 ## K. Dokploy and finance DEV
 No new finance API keys. Dokploy API requires an authenticated x-api-key generated under Settings > Profile > API/CLI, or an authorized Dashboard login; it is an operator secret and NOT an application ENV variable. VITE_LIFF_ID is a public *build-time* variable. Real LINE_CHANNEL_ID, WEB_ORIGIN exact HTTPS domain and COOKIE_SECURE=true remain pending for public LIFF testing. See docs/DEPLOY_DOKPLOY_DEV.md.
@@ -108,3 +108,11 @@ LINE_GLOBAL_PER_MINUTE=20 and LINE_ORG_PER_MINUTE=5; positive integers <=60, per
 ## Optional profile-only privacy execution (2026-11-05)
 
 Request/review endpoints do not require enabling profile anonymization. Keep `PRIVACY_PROFILE_ANONYMIZATION_APPROVED=false` in DEV until an operator has approved the actual policy. If explicitly enabled later, `PRIVACY_PROFILE_RETENTION_DAYS` (integer 1–36500) and `PRIVACY_POLICY_EVIDENCE_REF` (12–200 characters identifying actual approval) are mandatory. No legal retention duration is supplied by the implementation. These are runtime settings outside Git. Synthetic test approval is never an operational approval. See docs/P5_PRIVACY_PROFILE_WORKFLOW.md.
+
+## Subscription and production settings
+| Name | Meaning |
+|---|---|
+| `TRUST_FORWARDED_FOR` | `true` only behind our own proxy; the API then limits requests by visitor |
+| `RATE_LIMIT_PER_MINUTE` | Requests a minute per visitor, default 90 |
+| `BILLING_PROMPTPAY_ID`, `BILLING_PROMPTPAY_NAME` | Where plan payments go; empty means no QR |
+| `SUPPORT_CONTACT` | Shown on the public page |

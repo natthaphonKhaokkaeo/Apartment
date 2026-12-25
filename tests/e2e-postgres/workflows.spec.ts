@@ -25,7 +25,7 @@ async function menu(page:Page,name:string){
 test("real owner creates organization, property, room and lease through browser",async({page,context})=>{
  await session(context);
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeAttached();
+ await expect(page.getByRole("navigation",{name:"เมนูหลัก",includeHidden:true})).toBeAttached();
  await menu(page,"ภาพรวม");
  await page.getByLabel("ชื่อบัญชีเจ้าของ",{exact:true}).fill("องค์กร Browser "+randomUUID().slice(0,6));
  await page.locator("form").filter({has:page.getByLabel("ชื่อบัญชีเจ้าของ",{exact:true})}).getByRole("button",{name:"บันทึกข้อมูล"}).click();
@@ -66,19 +66,21 @@ test("real owner creates organization, property, room and lease through browser"
  expect(depositState.status()).toBe(200);
  expect((await depositState.json()).position).toMatchObject({receivedSatang:10000,reservedSatang:2000,availableSatang:8000,bankVerified:false,payoutEnabled:false});
  await menu(page,"จดมิเตอร์");
- const meterForm=page.locator("form").filter({has:page.getByLabel("เลขมิเตอร์",{exact:true})});
- for(const [day,value] of [["2026-11-01","10.000"],["2026-11-02","100.000"]]){
-  await page.getByLabel("วันที่อ่าน",{exact:true}).fill(day);
-  await page.getByLabel("เลขมิเตอร์",{exact:true}).fill(value);
+ const meterEditor=page.getByRole("region",{name:"แก้ไขเลขมิเตอร์รายเดือนก่อนออกบิล"});
+ // The two months close on 1 November and 1 December, so the difference is a full month of use.
+ for(const [month,value] of [["2026-10","10.000"],["2026-11","100.000"]]){
+  await meterEditor.getByLabel("รอบเดือน",{exact:true}).fill(month);
+  await meterEditor.getByLabel("เลขสะสมปิดรอบเดือน",{exact:true}).fill(value);
   const written=page.waitForResponse(r=>r.url().endsWith("/readings")&&r.request().method()==="POST");
-  await meterForm.getByRole("button",{name:"บันทึกข้อมูล",exact:true}).click();
+  await meterEditor.getByRole("button",{name:"บันทึก / แก้ไขเลขมิเตอร์เดือนนี้",exact:true}).click();
   expect((await written).status()).toBe(201);
+  await expect(meterEditor.getByText("บันทึกเลขน้ำรอบ "+month,{exact:false})).toBeVisible();
  }
  const evidence=page.getByRole("region",{name:"หลักฐานมิเตอร์",exact:true});
  await evidence.getByRole("button",{name:"โหลดเลขมิเตอร์และหลักฐานใหม่",exact:true}).click();
  await expect(evidence.getByRole("combobox",{name:"เลขมิเตอร์ที่แนบหลักฐาน",exact:true}).locator("option")).toHaveCount(2);
  const png=await page.evaluate(()=>{const c=document.createElement("canvas");c.width=16;c.height=16;const x=c.getContext("2d")!;x.fillStyle="#ff8800";x.fillRect(0,0,16,16);return c.toDataURL("image/png").split(",")[1];});
- await evidence.getByLabel("รูปหลักฐานมิเตอร์",{exact:true}).setInputFiles({name:"synthetic-meter.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+ await evidence.getByLabel("แนบรูปหลักฐานเพิ่มเติม (ไม่บังคับ)",{exact:true}).setInputFiles({name:"synthetic-meter.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
  const photo=page.waitForResponse(r=>r.url().endsWith("/photos")&&r.request().method()==="POST");
  await evidence.getByRole("button",{name:"บันทึกรูปมิเตอร์",exact:true}).click();
  expect((await photo).status()).toBe(201);
@@ -105,7 +107,7 @@ test("expired real database session cannot load owner data",async({page,context}
 test("logout revokes real session and subsequent API access",async({page,context})=>{
  await session(context);
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeAttached();
+ await expect(page.getByRole("navigation",{name:"เมนูหลัก",includeHidden:true})).toBeAttached();
  const toggle=page.getByRole("button",{name:"เมนู",exact:true});
  if(await toggle.isVisible())await toggle.click();
  await page.getByRole("button",{name:/ออกจากระบบ/}).click();
@@ -129,7 +131,7 @@ test("STAFF browser hides financial actions and backend rejects direct invoice a
 
 test("profile request submits and cancels through real tenant browser without erasing account",async({page,context})=>{
  await session(context);await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeAttached();
+ await expect(page.getByRole("navigation",{name:"เมนูหลัก",includeHidden:true})).toBeAttached();
  await menu(page,"สำหรับผู้เช่า");
  const privacy=page.getByRole("region",{name:"คำขอข้อมูลส่วนบุคคล",exact:true});
  await expect(privacy.getByText("ยังไม่เปิดการล้างโปรไฟล์จริง สามารถยื่นและตรวจสอบคำขอได้",{exact:true})).toBeVisible();
@@ -157,7 +159,7 @@ test("real tenant maintenance request progresses through owner review and closur
  const tenantContext=await browser.newContext({viewport:page.viewportSize()!});
  try{
  const f=await linkedFixtures(context,tenantContext),tenantPage=await tenantContext.newPage();
- await tenantPage.goto("/");await expect(tenantPage.getByRole("navigation",{name:"เมนูหลัก"})).toBeAttached();await menu(tenantPage,"สำหรับผู้เช่า");
+ await tenantPage.goto("/");await expect(tenantPage.getByRole("navigation",{name:"เมนูหลัก",includeHidden:true})).toBeAttached();await menu(tenantPage,"สำหรับผู้เช่า");
  const tenantPanel=tenantPage.locator("section.panel").filter({has:tenantPage.getByRole("heading",{name:"แจ้งซ่อมบำรุง",exact:true})});
  await tenantPanel.getByLabel("หัวข้อ",{exact:true}).fill("Browser plumbing repair");await tenantPanel.getByLabel("รายละเอียดอาการ",{exact:true}).fill("Synthetic isolated repair request");
  await tenantPanel.getByRole("button",{name:"ส่งคำขอ",exact:true}).click();await expect(tenantPanel.getByRole("status")).toContainText("ส่งคำขอซ่อมบำรุงให้เจ้าของแล้ว");
@@ -179,7 +181,7 @@ test("real tenant payment evidence stays pending until manual owner ledger appro
  const f=await linkedFixtures(context,tenantContext),tenantPage=await tenantContext.newPage();
  const [invoice]=await db.insert(invoiceRows).values({organizationId:f.org.id,propertyId:f.property.id,roomId:f.room.id,leaseId:f.lease.id,periodStart:"2026-10-01",periodEnd:"2026-11-01",dueDate:"2026-11-05",amountSatang:10000,idempotencyKey:randomUUID(),issuedBy:f.owner.id}).returning();
  await db.insert(paymentInstructions).values({organizationId:f.org.id,propertyId:f.property.id,bankName:"Synthetic test bank",accountName:"Synthetic recipient",accountNumber:"0000000000",updatedBy:f.owner.id});
- await tenantPage.goto("/");await expect(tenantPage.getByRole("navigation",{name:"เมนูหลัก"})).toBeAttached();await menu(tenantPage,"สำหรับผู้เช่า");await tenantPage.locator("button.tenant-bill").first().click();
+ await tenantPage.goto("/");await expect(tenantPage.getByRole("navigation",{name:"เมนูหลัก",includeHidden:true})).toBeAttached();await menu(tenantPage,"สำหรับผู้เช่า");await tenantPage.locator("button.tenant-bill").first().click();
  await tenantPage.getByLabel("ยอดโอน (บาท)",{exact:true}).fill("100.00");await tenantPage.getByLabel("วันและเวลาโอน",{exact:true}).fill("2026-11-04T12:00");
  const png=await tenantPage.evaluate(()=>{const c=document.createElement("canvas");c.width=16;c.height=16;return c.toDataURL("image/png").split(",")[1];});
  await tenantPage.getByLabel("ภาพสลิปหรือหลักฐาน (JPEG/PNG/WebP สูงสุด 4 MB)",{exact:true}).setInputFiles({name:"synthetic-payment.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});

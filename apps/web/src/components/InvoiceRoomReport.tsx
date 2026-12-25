@@ -96,12 +96,12 @@ export function InvoiceRoomReport({propertyId,propertyName,rooms,api,onIssue,onE
    <div><small>ยอดคงค้าง</small><strong>{money(report.summary.outstandingSatang)}</strong></div></div>
    <p className="hint">ยอดรับชำระอ้างอิงรายการรับเงินที่ตรวจสอบในระบบ ไม่ใช่ข้อมูลยืนยันจากธนาคาร · เครดิตภายในแสดงแยกจากเงินรับจริง</p>
    {report.limited&&<p className="notice danger">แสดง 250 รายการล่าสุด กรุณาเลือกห้องหรือช่วงวันที่เพื่อให้ข้อมูลครบถ้วน</p>}
-   <div className="table-scroll"><table><thead><tr><th>ห้อง / ผู้เช่า</th><th>รอบบิล</th><th>ยอดบิล</th><th>รับชำระ</th><th>เครดิต</th><th>คงค้าง</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>
+   <div className="table-scroll"><table className="cards"><thead><tr><th>ห้อง / ผู้เช่า</th><th>รอบบิล</th><th>ยอดบิล</th><th>รับชำระ</th><th>เครดิต</th><th>คงค้าง</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>
     {report.items.map(row=><tr key={row.id}>
-     <td><b>{row.roomNumber}</b><small style={{display:"block"}}>{row.tenantName}</small></td>
-     <td>{row.periodStart} – {row.periodEnd}<small style={{display:"block"}}>ครบกำหนด {row.dueDate}</small></td>
-     <td>{money(row.amountSatang)}</td><td>{money(row.paidSatang)}</td><td>{money(row.creditSatang)}</td><td>{row.status==="VOID"?"—":money(row.outstandingSatang)}</td>
-     <td><span className="pill">{row.status==="VOID"?"ยกเลิก":"ออกแล้ว"}</span>{row.replacesInvoiceId&&<small style={{display:"block"}}>ฉบับแก้ไข</small>}</td>
+     <td data-label="ห้อง / ผู้เช่า"><b>{row.roomNumber}</b><small style={{display:"block"}}>{row.tenantName}</small></td>
+     <td data-label="รอบบิล">{row.periodStart} – {row.periodEnd}<small style={{display:"block"}}>ครบกำหนด {row.dueDate}</small></td>
+     <td data-label="ยอดบิล">{money(row.amountSatang)}</td><td data-label="รับชำระ">{money(row.paidSatang)}</td><td data-label="เครดิต">{money(row.creditSatang)}</td><td data-label="คงค้าง">{row.status==="VOID"?"—":money(row.outstandingSatang)}</td>
+     <td data-label="สถานะ"><span className="pill">{row.status==="VOID"?"ยกเลิก":"ออกแล้ว"}</span>{row.replacesInvoiceId&&<small style={{display:"block"}}>ฉบับแก้ไข</small>}</td>
      <td><button className="btn outline" type="button" onClick={()=>void inspect(row)}>ดูรายละเอียด</button></td></tr>)}
     {report.items.length===0&&<tr><td colSpan={8}>ไม่พบใบแจ้งหนี้ในเงื่อนไขที่เลือก</td></tr>}
    </tbody></table></div></>}

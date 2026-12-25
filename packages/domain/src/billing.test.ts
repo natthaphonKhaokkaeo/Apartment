@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {periodsForMonth, rollingPeriods, rentForPeriod, utilitySatang, readingToMilli, effectiveRate, parseDay, safeMoney} from "./index.js";
+import {periodsForMonth, rollingPeriods, rentForPeriod, utilitySatang, readingToMilli, effectiveRate, parseDay, safeMoney, meterPeriodsStartingInMonth} from "./index.js";
 describe("billing invariants", () => {
   it("monthly 2026 November", () => expect(periodsForMonth(2026,11,"MONTHLY")).toEqual([{start:"2026-11-01",endExclusive:"2026-12-01"}]));
   it("semi monthly is calendar half, not rolling fifteen", () => expect(periodsForMonth(2026,11,"SEMI_MONTHLY")[1]).toEqual({start:"2026-11-16",endExclusive:"2026-12-01"}));
@@ -37,4 +37,26 @@ describe("billing invariants", () => {
     expect(() => safeMoney(BigInt(Number.MAX_SAFE_INTEGER)+1n)).toThrow("MONEY_OVERFLOW");
     expect(safeMoney(BigInt(Number.MAX_SAFE_INTEGER))).toBe(Number.MAX_SAFE_INTEGER);
   });
+});
+
+describe("meterPeriodsStartingInMonth",()=>{
+ it("follows the calendar for monthly and half-month billing",()=>{
+  expect(meterPeriodsStartingInMonth(2026,12,"MONTHLY")).toEqual([{start:"2026-12-01",endExclusive:"2027-01-01"}]);
+  expect(meterPeriodsStartingInMonth(2026,2,"SEMI_MONTHLY")).toEqual([
+   {start:"2026-02-01",endExclusive:"2026-02-16"},{start:"2026-02-16",endExclusive:"2026-03-01"}]);
+ });
+ it("returns only 15-day cycles that start inside the month, also when they end in the next",()=>{
+  expect(meterPeriodsStartingInMonth(2026,1,"EVERY_15_DAYS","2026-01-01")).toEqual([
+   {start:"2026-01-01",endExclusive:"2026-01-16"},{start:"2026-01-16",endExclusive:"2026-01-31"},
+   {start:"2026-01-31",endExclusive:"2026-02-15"}]);
+  expect(meterPeriodsStartingInMonth(2026,2,"EVERY_15_DAYS","2026-01-01")).toEqual([
+   {start:"2026-02-15",endExclusive:"2026-03-02"}]);
+ });
+ it("has no cycle before the first counted day",()=>{
+  expect(meterPeriodsStartingInMonth(2025,12,"EVERY_15_DAYS","2026-01-10")).toEqual([]);
+ });
+ it("refuses a wrong month or a missing first day",()=>{
+  expect(()=>meterPeriodsStartingInMonth(2026,13,"MONTHLY")).toThrow("INVALID_MONTH");
+  expect(()=>meterPeriodsStartingInMonth(2026,1,"EVERY_15_DAYS")).toThrow("ROLLING_ANCHOR_REQUIRED");
+ });
 });

@@ -81,6 +81,16 @@ try{
  assert.equal(creditDecision.body.financialPosition.outstandingSatang,100000);
  assert.equal(creditDecision.body.financialPosition.internalCreditSatang,100000);
  assert.equal(creditDecision.body.transferExecuted,false);
+ // The unpaid list must follow the same balance as the ledger: owed 1,000 now, nothing at zero, back after a reversal.
+ const unpaid=async(token=tokens[0])=>http("/v1/properties/"+p.id+"/invoice-room-report?unpaid=true",token);
+ const owed=await unpaid();
+ assert.equal(owed.status,200,JSON.stringify(owed.body));
+ assert.deepEqual(owed.body.items.map((x:any)=>[x.id,x.outstandingSatang]),[[bill.id,100000]]);
+ assert.equal((await unpaid(tokens[2])).status,403,"manager must not read the unpaid list");
+ assert.equal((await unpaid(tokens[3])).status>=403,true,"tenant must not read the unpaid list");
+ await db.update(invoices).set({amountSatang:400000}).where(eq(invoices.id,bill.id));
+ assert.equal((await unpaid()).body.items.length,0,"fully settled bill must leave the list");
+ await db.update(invoices).set({amountSatang:500000}).where(eq(invoices.id,bill.id));
  assert.equal((await decide(tokens[1],credit.body.request.id)).status,409);
  const tenantSummary=await http("/v1/tenant/invoices/"+bill.id+"/payment-summary",tokens[3]);
  assert.equal(tenantSummary.status,200);
@@ -101,6 +111,7 @@ try{
  assert.equal(sourceDecision.status,200,JSON.stringify(sourceDecision.body));
  assert.equal(sourceDecision.body.financialPosition.outstandingSatang,400000);
  assert.equal(sourceDecision.body.financialPosition.netManualApprovedSatang,0);
+ assert.equal((await unpaid()).body.items[0]?.outstandingSatang,400000,"reversed payment is owed again");
  const again=await propose(tokens[0],"REVERSE_MANUAL_PAYMENT",300000,{originalLedgerId:posting.id});
  assert.equal(again.status,201);
  assert.equal((await decide(tokens[1],again.body.request.id)).status,409);
