@@ -1,0 +1,108 @@
+# https://apartme.makmarket.io behind this host's Traefik (HTTPS and the http redirect are Traefik's).
+# Deploy with infra/deploy-production.sh. No port is published; secrets live in /etc/apartment (root only).
+# Runbook: docs/PRODUCTION.md
+name: apartment
+x-hardened: &hardened
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: json-file, options: {max-size: "10m", max-file: "5"}}
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: [/etc/apartment/postgres.env]
+    environment: {POSTGRES_USER: apartment, POSTGRES_DB: apartment}
+    volumes: ["pg:/var/lib/postgresql/data"]
+    networks: [data]
+    shm_size: 128m
+    stop_grace_period: 60s
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "5"}}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U apartment -d apartment"], interval: 10s, timeout: 5s, retries: 6}
+    deploy: {resources: {limits: {cpus: "1.0", memory: 768M, pids: 128}}}
+  # Reads uploaded pictures only. The API refuses uploads while the scanner is not answering.
+  scanner:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    volumes: ["signatures:/var/lib/clamav"]
+    networks: [scan]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+    deploy: {resources: {limits: {cpus: "1.0", memory: 3G, pids: 128}}}
+  migrate:
+    <<: *hardened
+    image: apartment-api:${RELEASE:?set by infra/deploy-production.sh}
+    profiles: [tools]
+    restart: "no"
+    env_file: [/etc/apartment/production.env]
+    command: ["node", "--import", "tsx", "scripts/migrate.ts"]
+    tmpfs: [/tmp]
+    networks: [data]
+    depends_on: {db: {condition: service_healthy}}
+  api:
+    <<: *hardened
+    image: apartment-api:${RELEASE}
+    build: {context: ., dockerfile: infra/production.Dockerfile, target: api}
+    env_file: [/etc/apartment/production.env]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8088"
+      WEB_ORIGIN: https://apartme.makmarket.io
+      COOKIE_SECURE: "true"
+      TRUST_FORWARDED_FOR: "true"
+      PAYMENT_EVIDENCE_DIR: /data/evidence
+      EVIDENCE_MALWARE_SCANNER: clamav
+      CLAMAV_HOST: scanner
+    volumes: ["evidence:/data/evidence"]
+    tmpfs: [/tmp]
+    networks: [app, data, scan]
+    stop_grace_period: 30s
+    depends_on: {db: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8088/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    deploy: {resources: {limits: {cpus: "1.5", memory: 768M, pids: 128}}}
+  web:
+    <<: *hardened
+    image: apartment-web:${RELEASE}
+    build: {context: ., dockerfile: infra/production.Dockerfile, target: web}
+    tmpfs: ["/tmp:uid=101,gid=101"]
+    networks: [app]
+    healthcheck: {test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"], interval: 30s, timeout: 4s, retries: 3}
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128M, pids: 64}}}
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=apartment_app
+      - traefik.http.services.apartment.loadbalancer.server.port=8080
+      - traefik.http.routers.apartment.rule=Host(`apartme.makmarket.io`)
+      - traefik.http.routers.apartment.entrypoints=websecure
+      - traefik.http.routers.apartment.tls.certresolver=letsencrypt
+      - traefik.http.routers.apartment.service=apartment
+      - traefik.http.routers.apartment.middlewares=apartment-rate
+      - traefik.http.middlewares.apartment-rate.ratelimit.average=50
+      - traefik.http.middlewares.apartment-rate.ratelimit.burst=200
+      # Visitors through Cloudflare (https://www.cloudflare.com/ips/, 2026-12-24) are counted by X-Forwarded-For. Two
+      # routers, because depth=1 on the direct one would let anybody who comes straight to us invent an address.
+      - traefik.http.routers.apartment-cf.rule=Host(`apartme.makmarket.io`) && (ClientIP(`173.245.48.0/20`) || ClientIP(`103.21.244.0/22`) || ClientIP(`103.22.200.0/22`) || ClientIP(`103.31.4.0/22`) || ClientIP(`141.101.64.0/18`) || ClientIP(`108.162.192.0/18`) || ClientIP(`190.93.240.0/20`) || ClientIP(`188.114.96.0/20`) || ClientIP(`197.234.240.0/22`) || ClientIP(`198.41.128.0/17`) || ClientIP(`162.158.0.0/15`) || ClientIP(`104.16.0.0/13`) || ClientIP(`104.24.0.0/14`) || ClientIP(`172.64.0.0/13`) || ClientIP(`131.0.72.0/22`) || ClientIP(`2400:cb00::/32`) || ClientIP(`2606:4700::/32`) || ClientIP(`2803:f800::/32`) || ClientIP(`2405:b500::/32`) || ClientIP(`2405:8100::/32`) || ClientIP(`2a06:98c0::/29`) || ClientIP(`2c0f:f248::/32`))
+      - traefik.http.routers.apartment-cf.priority=1000
+      - traefik.http.routers.apartment-cf.entrypoints=websecure
+      - traefik.http.routers.apartment-cf.tls.certresolver=letsencrypt
+      - traefik.http.routers.apartment-cf.service=apartment
+      - traefik.http.routers.apartment-cf.middlewares=apartment-rate-cf
+      - traefik.http.middlewares.apartment-rate-cf.ratelimit.average=50
+      - traefik.http.middlewares.apartment-rate-cf.ratelimit.burst=200
+      - traefik.http.middlewares.apartment-rate-cf.ratelimit.sourcecriterion.ipstrategy.depth=1
+      - traefik.http.middlewares.apartment-rate-cf.ratelimit.sourcecriterion.ipstrategy.ipv6subnet=64
+networks:
+  app:
+  scan:
+  data: {internal: true}
+volumes:
+  pg:
+  evidence:
+  signatures:

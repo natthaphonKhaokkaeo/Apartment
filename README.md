@@ -1,5 +1,5 @@
 # Apartment — LINE-first Apartment Management SaaS
-Status: DEV MVP under active implementation (not production ready).
+Status: production stack at https://apartme.makmarket.io (docs/PRODUCTION.md); LINE login needs the owner's channel settings before anyone can sign in. Plans and limits: docs/SUBSCRIPTIONS.md. The notes below describe DEV unless they say otherwise.
 
 ## Structure
 - apps/api — Fastify 5, TypeScript, Drizzle ORM, PostgreSQL.
@@ -42,7 +42,7 @@ Owner endpoints: GET/PUT `/v1/properties/:propertyId/payment-instructions`, GET 
 
 Tenant endpoints: GET `/v1/tenant/invoices/:invoiceId/payment-instructions`, POST multipart `/v1/tenant/invoices/:invoiceId/payment-claims` with idempotency-key header, GET own claims and payment summary. Evidence can be read only via authorized endpoints.
 
-Private evidence is stored as sanitized WebP in a non-public DEV-only directory; `PAYMENT_EVIDENCE_DIR` is optional. Production startup is intentionally blocked. No bank verification, receipt PDFs, refunds, external payment APIs or signed object-store uploads yet.
+Private evidence is stored as sanitized WebP in a non-public DEV-only directory; `PAYMENT_EVIDENCE_DIR` is optional. Production starts only with a private picture folder and the malware scanner (docs/PRODUCTION.md). No bank verification, receipt PDFs, refunds, external payment APIs or signed object-store uploads yet.
 
 Additional concurrency test: `corepack pnpm --filter @apartment/api smoke:payments`. ENV checklist: [docs/ENV_REQUIRED.md](docs/ENV_REQUIRED.md).
 

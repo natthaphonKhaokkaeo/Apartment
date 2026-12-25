@@ -1,8 +1,10 @@
 # Apartment SaaS — Master Phase Plan & Session Handoff
 
+## 2026-12-25 subscriptions, new web console, production stack
 
-
-
+- P0/P6: Free/Pro/Business plans with server-side limits (docs/SUBSCRIPTIONS.md); redesigned public page and console; production compose, deploy, backup and restore runbook (docs/PRODUCTION.md).
+- Checks: unit 404, PostgreSQL smokes 19/19, mocked browser 54/54 (desktop, 390, 320), typecheck, lint, no high or critical advisories.
+- Open: LINE Login channel, LIFF app, first administrator and PromptPay account from the owner; real LINE sign-in and a real upload by a signed-in user; off-server backup.
 
 ## 2026-11-05 iOS LIFF session redirect fix (QA PASS; DEV deploy pending)
 
