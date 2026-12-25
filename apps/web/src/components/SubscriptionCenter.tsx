@@ -66,8 +66,8 @@ export function SubscriptionCenter({orgId,data,plans,supportContact,post,reload}
    {!data.canManage&&<p className="hint">เฉพาะเจ้าของบัญชีเท่านั้นที่ขออัปเกรดได้</p>}
   </section>}
   {data.history.length>0&&<section className="panel"><div className="panel-head"><h2>ประวัติแพ็กเกจ</h2></div>
-   <div className="table-scroll"><table><thead><tr><th>วันที่ขอ</th><th>แพ็กเกจ</th><th>ยอด</th><th>ผล</th></tr></thead><tbody>
-    {data.history.map(r=><tr key={r.id}><td>{thaiDate(r.createdAt)}</td><td>{planNames[r.plan]} {r.interval==="YEARLY"?"รายปี":"รายเดือน"}</td>
-     <td>฿{wholeBaht(r.amountSatang)}</td><td>{statusText[r.status]}{r.status==="REJECTED"&&r.reviewNote?`: ${r.reviewNote}`:""}</td></tr>)}</tbody></table></div></section>}
+   <div className="table-scroll"><table className="cards"><thead><tr><th>วันที่ขอ</th><th>แพ็กเกจ</th><th>ยอด</th><th>ผล</th></tr></thead><tbody>
+    {data.history.map(r=><tr key={r.id}><td data-label="วันที่ขอ">{thaiDate(r.createdAt)}</td><td data-label="แพ็กเกจ">{planNames[r.plan]} {r.interval==="YEARLY"?"รายปี":"รายเดือน"}</td>
+     <td data-label="ยอด">฿{wholeBaht(r.amountSatang)}</td><td data-label="ผล">{statusText[r.status]}{r.status==="REJECTED"&&r.reviewNote?`: ${r.reviewNote}`:""}</td></tr>)}</tbody></table></div></section>}
  </>;
 }

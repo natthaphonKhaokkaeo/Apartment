@@ -114,8 +114,8 @@ test("authenticated owner loads scoped overview and logs out",async({page})=>{
  await expect(page.getByRole("combobox",{name:"หอพัก"})).toHaveValue(propertyId);
  await expect(page.getByRole("button",{name:"รับชำระเงิน"})).toBeVisible();
  expect(requests).toContain(`GET /v1/properties/${propertyId}/overview`);
- expect(requests).toContain(`GET /v1/properties/${propertyId}/financial-report`);
  await expect(page.getByText(/ยอดออกบิล 2 ใบ/)).toBeVisible();
+ expect(requests).toContain(`GET /v1/properties/${propertyId}/financial-report`);
  await expect(page.getByText(/ยอดนี้ยังไม่ใช่การยืนยันจากธนาคาร/)).toBeVisible();
  await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
@@ -185,6 +185,20 @@ test("tenant can open only a server-authorized invoice with immutable line detai
  await expect(page.getByText("ค่าเช่าเดือนตุลาคม")).toBeVisible();
  await page.getByRole("button",{name:"ปิด",exact:true}).click();
  await expect(page.getByRole("heading",{name:"รายละเอียดใบแจ้งหนี้"})).toHaveCount(0);
+});
+
+test("tenant with a linked room sees the newest bill before anything else",async({page})=>{
+ const bill=(id:string,dueDate:string,amountSatang:number)=>({id,leaseId:"lease-1",propertyName:"หอพักทดสอบ",
+  periodStart:"2026-10-01",periodEnd:"2026-11-01",dueDate,amountSatang,status:"ISSUED"});
+ await intercept(page,{id:"tenant-e2e",name:"ผู้เช่าทดสอบ",role:"USER",memberships:[]});
+ await page.route("**/v1/organizations",route=>route.fulfill(json([])));
+ await page.route("**/v1/tenant/leases",route=>route.fulfill(json([{leaseId:"lease-1",tenantName:"ผู้เช่าทดสอบ",roomNumber:"A101",
+  propertyName:"หอพักทดสอบ",propertyAddress:"",startDate:"2026-01-01",endDate:null}])));
+ await page.route("**/v1/tenant/invoices",route=>route.fulfill(json([bill("old","2026-10-07",100000),bill("new","2026-11-07",200000)])));
+ await page.goto("/");
+ await expect(page.locator(".tenant-bill").first()).toContainText("2,000.00");
+ await expect(page.locator(".tenant section.panel").first()).toHaveAttribute("id","tenant-invoices");
+ await expect(page.locator(".aside-bottom small")).toHaveText("ผู้เช่า");
 });
 
 test("tenant UI does not disclose invoice details after server IDOR denial",async({page})=>{
@@ -283,4 +297,23 @@ test("owner approval of claimed LINE invite requires explicit confirmation",asyn
  await page.getByRole("button",{name:"อนุมัติ",exact:true}).click();
  await expect(page.getByText("อนุมัติและผูก LINE แล้ว")).toBeVisible();
  expect(approveCalls).toBe(1);
+});
+
+test("owner sees unpaid bills and can copy a reminder without bank details",async({page})=>{
+ await intercept(page,owner);
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,"share",{value:undefined,configurable:true});
+  Object.defineProperty(navigator,"clipboard",{value:{writeText:async(t:string)=>{(window as unknown as {copied:string}).copied=t;}},configurable:true});
+ });
+ await page.route("**/v1/properties/*/invoice-room-report?unpaid=true",route=>route.fulfill(json({limited:false,
+  summary:{invoiceCount:1,billedSatang:420000,paidSatang:0,outstandingSatang:420000},items:[{id:"late",roomId:"r",roomNumber:"B205",tenantName:"ผู้เช่าทดสอบ",
+   periodStart:"2020-10-01",periodEnd:"2020-11-01",dueDate:"2020-11-07",amountSatang:420000,paidSatang:0,creditSatang:0,
+   outstandingSatang:420000,status:"ISSUED",voidReason:null,replacesInvoiceId:null,createdAt:"2020-11-01T00:00:00Z"}]})));
+ await page.goto("/");
+ const list=page.getByRole("region",{name:"บิลค้างชำระ"});
+ await expect(list).toContainText("เลยกำหนด");
+ await list.getByRole("button",{name:/ทวงห้อง B205/}).click();
+ await expect(list.getByRole("status")).toContainText("คัดลอกข้อความ");
+ const copied=await page.evaluate(()=>(window as unknown as {copied:string}).copied);
+ expect(copied).toContain("4,200.00");expect(copied).toContain("/?section=tenant");
 });

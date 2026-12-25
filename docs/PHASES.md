@@ -426,3 +426,12 @@ Implementation verified: sanitized private image upload/list/download on mainten
 - P5/P6: an authenticated notification inbox is implemented for room creation, individual/batch invoice issuance, and staff role/access changes. It fans out to active organization memberships in the source transaction, uses recipient-scoped idempotency, and is visible under the web console's แจ้งเตือน menu.
 - P0/P7: migration `0022_clean_the_call.sql` adds the inbox table and `0023_fair_korg.sql` adds cascading lifecycle cleanup. The disposable PostgreSQL migration/API coverage run passed; detailed verification is in `docs/IMPLEMENTATION-MASTER-STATUS.md`.
 - External acceptance still requires configuring the provider API key and an approved LINE live-reply UAT. Mocks do not count as real provider evidence.
+
+## Mobile-first screens and unpaid bills (2026-12-25)
+
+- At 760 px and below: bottom tab bar (`tabs` in `apps/web/src/main.tsx`), menu opens as a bottom sheet, tables with class `cards` become cards (each `td` needs `data-label`). Rarely used forms go in `components/Fold.tsx`.
+- Tenants with a linked room see the newest bill first; the transfer amount is prefilled with the balance and stays editable.
+- Meter reading moves room by room with progress, previous reading and a warning when the new number is lower. The server rules are unchanged.
+- `GET /v1/properties/:id/invoice-room-report?unpaid=true` lists bills still owed, oldest due date first, filtered before the 250-row limit. Owner only. Covered by `smoke-financial-adjustments.ts`.
+- The reminder button opens the owner's own share sheet (or copies the text). The server sends nothing, and the text has no bank details.
+- Adding to the phone home screen uses `public/manifest.webmanifest`. There is no service worker on purpose: private data must not be cached on the device.

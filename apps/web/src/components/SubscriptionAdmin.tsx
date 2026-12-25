@@ -34,9 +34,9 @@ export function SubscriptionAdmin({api}:{api:Api}){
   </article>)}</div>}
   <h3 className="section-subtitle">ลูกค้าทั้งหมด</h3>
   <form className="inline-form" onSubmit={e=>{e.preventDefault();setQuery(search.trim());}}><label className="field"><span>ค้นหาชื่อลูกค้า</span><input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)}/></label><button className="btn outline">ค้นหา</button></form>
-  <div className="table-scroll"><table><thead><tr><th>ลูกค้า</th><th>แพ็กเกจ</th><th>ใช้ได้ถึง</th><th>หอพัก / ห้อง</th><th></th></tr></thead><tbody>
-   {orgs.map(o=><tr key={o.id}><td>{o.name}</td><td>{planNames[o.plan]}{o.effective.state==="EXPIRED"?" (หมดอายุ)":o.effective.state==="GRACE"?" (ช่วงผ่อนผัน)":""}</td>
-    <td>{o.currentPeriodEnd?thaiDate(o.currentPeriodEnd):"ไม่มีกำหนด"}</td><td>{o.properties} / {o.rooms}</td>
+  <div className="table-scroll"><table className="cards"><thead><tr><th>ลูกค้า</th><th>แพ็กเกจ</th><th>ใช้ได้ถึง</th><th>หอพัก / ห้อง</th><th></th></tr></thead><tbody>
+   {orgs.map(o=><tr key={o.id}><td data-label="ลูกค้า">{o.name}</td><td data-label="แพ็กเกจ">{planNames[o.plan]}{o.effective.state==="EXPIRED"?" (หมดอายุ)":o.effective.state==="GRACE"?" (ช่วงผ่อนผัน)":""}</td>
+    <td data-label="ใช้ได้ถึง">{o.currentPeriodEnd?thaiDate(o.currentPeriodEnd):"ไม่มีกำหนด"}</td><td data-label="หอพัก / ห้อง">{o.properties} / {o.rooms}</td>
     <td><button type="button" className="btn quiet" onClick={()=>setEditing(o)}>เปลี่ยนแพ็กเกจ</button></td></tr>)}</tbody></table>{orgs.length===0&&<p className="empty">ไม่พบลูกค้า</p>}</div>
   {editing&&<form className="form boxed" key={editing.id} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),months=String(f.get("months"));
     void act(()=>api(`/admin/organizations/${editing.id}/subscription`,{method:"PUT",body:JSON.stringify({plan:f.get("plan"),months:months===""?null:Number(months),reason:f.get("reason")})}),"บันทึกแพ็กเกจแล้ว");}}>

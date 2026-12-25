@@ -5,8 +5,10 @@ import {createRoot} from "react-dom/client";
 import {Building2,LayoutDashboard,DoorOpen,ReceiptText,Gauge,Settings,ShieldCheck,LogOut,ChevronDown,CheckCircle2,AlertTriangle,Wallet,Users,Menu,Wrench,UserRound,Bell,X,Package,FileText,UserPlus,Circle} from "lucide-react";
 import {api,ApiError,post} from "./api.js";
 import {ErrorBoundary} from "./components/ErrorBoundary.js";
+import {UnpaidBills} from "./components/UnpaidBills.js";
+import {Fold} from "./components/Fold.js";
 import {LandingPage} from "./components/LandingPage.js";
-import {limitLabels,type LimitKey,type PublicConfig,type Subscription} from "./plan.js";
+import {limitLabels,thaiDay,thaiPeriod,type LimitKey,type PublicConfig,type Subscription} from "./plan.js";
 import "@fontsource/ibm-plex-sans-thai/400.css";
 import "@fontsource/ibm-plex-sans-thai/500.css";
 import "@fontsource/ibm-plex-sans-thai/600.css";
@@ -261,6 +263,12 @@ function App(){
   {done:!!property.complianceReviewedAt,label:"รอผู้ดูแลระบบตรวจอัตราค่าน้ำค่าไฟ",to:null},
   {done:invoices.length>0,label:"ออกบิลใบแรก",to:"billing" as Section}
  ]:[];
+ const jump=(id:string)=>{go("tenant");window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({block:"start"}),80);};
+ const tabs:[string,React.ReactNode,()=>void,boolean][]=tenantOnly?[
+  ["บิลของฉัน",<ReceiptText size={22}/>,()=>jump("tenant-invoices"),section==="tenant"],["แจ้งซ่อม",<Wrench size={22}/>,()=>jump("tenant-maintenance"),false],
+  ["โปรไฟล์",<UserRound size={22}/>,()=>go("profile"),section==="profile"]
+ ]:(isStaff?["rooms","meter","tenant"]:["overview","meter","billing","payments"]).flatMap(id=>{const found=sections.find(x=>x[0]===id);
+  return found?[[id==="payments"?"รับเงิน":found[1],found[2],()=>go(found[0]),section===id] as [string,React.ReactNode,()=>void,boolean]]:[];});
  const floors=[...new Set(rooms.map(x=>x.floor))].sort((a,b)=>b-a);
  const propertyFields=<><Field label="ชื่อหอพัก"><input name="name" required placeholder="บ้านสุขใจ"/></Field><Field label="ที่อยู่"><input name="address" placeholder="ที่อยู่หอพัก"/></Field>
   <div className="cols3"><Field label="ค่าเช่า / เดือน (บาท)"><input name="rent" type="number" step=".01" min="0" required defaultValue="4000"/></Field><Field label="ค่าน้ำ / หน่วย (บาท)"><input name="water" type="number" step=".01" min="0" required defaultValue="18"/></Field><Field label="ค่าไฟ / หน่วย (บาท)"><input name="electric" type="number" step=".01" min="0" required defaultValue="4"/></Field></div>
@@ -273,30 +281,32 @@ function App(){
    <nav aria-label="เมนูหลัก">{navGroups.map(group=>{const items=group.items.filter(([id])=>visible(id));
     return items.length>0&&<div className="nav-group" key={group.title}><div className="nav-caption">{group.title}</div>
      {items.map(([id,label,icon])=><button key={id} type="button" aria-current={section===id?"page":undefined} onClick={()=>go(id)} className={"nav-item "+(section===id?"selected":"")}>{icon}<span>{label}</span></button>)}</div>;})}</nav>
-   <div className="aside-bottom"><div className="avatar">{me.name.slice(0,1).toUpperCase()}</div><div><b>{me.name}</b><small>{me.role==="SUPER_ADMIN"?"Super Admin":isStaff?"พนักงาน":orgRole==="OWNER"?"เจ้าของ":"ผู้จัดการ"}</small></div><button onClick={()=>void logout()} aria-label="ออกจากระบบ" className="logout"><LogOut size={18}/></button></div>
+   <div className="aside-bottom"><div className="avatar">{me.name.slice(0,1).toUpperCase()}</div><div><b>{me.name}</b><small>{me.role==="SUPER_ADMIN"?"Super Admin":isStaff?"พนักงาน":tenantOnly?"ผู้เช่า":orgRole==="OWNER"?"เจ้าของ":orgRole?"ผู้จัดการ":"บัญชีใหม่"}</small></div><button onClick={()=>void logout()} aria-label="ออกจากระบบ" className="logout"><LogOut size={18}/></button></div>
   </aside>
   <div className="workspace">
-   <header className="topbar"><div className="top-left"><button type="button" className="menu-btn" onClick={()=>setMenu(!menu)} aria-label="เมนู" aria-expanded={menu} aria-controls="apartme-primary-sidebar"><Menu size={23}/></button><h1>{sections.find(x=>x[0]===section)?.[1]||"ภาพรวม"}</h1></div>
-    {!tenantOnly&&orgs.length>0&&<div className="selectors"><label><span>บัญชีเจ้าของ</span><select value={orgId} onChange={e=>setOrgId(e.target.value)}>{orgs.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}</select></label>
+   <header className="topbar"><div className="top-left"><h1>{sections.find(x=>x[0]===section)?.[1]||"ภาพรวม"}</h1></div>
+    {!tenantOnly&&orgs.length>0&&<div className="selectors"><label className={orgs.length===1?"only-one":undefined}><span>บัญชีเจ้าของ</span><select value={orgId} onChange={e=>setOrgId(e.target.value)}>{orgs.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}</select></label>
       <label><span>หอพัก</span><select value={propertyId} onChange={e=>setPropertyId(e.target.value)}>{props.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label></div>}
    </header>
    <main className="content">
     {error&&<div className="notice danger" role="alert"><AlertTriangle size={18}/><span>{error}</span>{planBlocked&&<button type="button" className="btn outline" onClick={()=>go("plan")}>ดูแพ็กเกจ</button>}</div>}
     {success&&<div className="notice success" role="status"><CheckCircle2 size={18}/>{success}</div>}
-    {subscription&&nearLimit&&section!=="plan"&&!isStaff&&<div className="notice plan-hint" role="note"><Package size={18}/><span>{limitLabels[nearLimit].label}ใช้ไป {subscription.usage[nearLimit]} จาก {subscription.plan.limits[nearLimit]} {limitLabels[nearLimit].unit}ของแพ็กเกจ{subscription.plan.name}</span><button type="button" className="btn quiet" onClick={()=>go("plan")}>ดูแพ็กเกจ</button></div>}
+    {subscription&&nearLimit&&(section==="overview"||section==="rooms")&&!isStaff&&<div className="notice plan-hint" role="note"><Package size={18}/><span>{limitLabels[nearLimit].label}ใช้ไป {subscription.usage[nearLimit]} จาก {subscription.plan.limits[nearLimit]} {limitLabels[nearLimit].unit}ของแพ็กเกจ{subscription.plan.name}</span><button type="button" className="btn quiet" onClick={()=>go("plan")}>ดูแพ็กเกจ</button></div>}
     <ErrorBoundary key={section}><Suspense fallback={<p className="loading" role="status">กำลังโหลด…</p>}>
     {section==="notifications"&&<NotificationsInbox api={api}/>}
     {orgs.length===0&&section==="overview"&&<Panel title="สร้างบัญชีเจ้าของหอพัก" subtitle="ผู้ใช้หนึ่งคนสามารถมีหลายบัญชีและหลายหอพักได้">{form(createOrg,<Field label="ชื่อบัญชีเจ้าของ"><input name="name" required minLength={2} placeholder="เช่น บริษัท บ้านรุ่งเรือง"/></Field>)}</Panel>}
     {orgId&&props.length===0&&!isStaff&&!["tenant","plan","profile","admin","notifications"].includes(section)&&<Panel title="เพิ่มหอพักแห่งแรก" subtitle="ราคาที่ตั้งตรงนี้ใช้กับทุกห้อง และปรับแยกรายห้องได้ภายหลัง">{form(createProperty,propertyFields)}</Panel>}
     {property&&section==="overview"&&<>
-      {setup.some(x=>!x.done)&&<Panel title="เริ่มใช้งาน" subtitle="ทำครบแล้วรายการนี้จะหายไปเอง"><ol className="setup">{setup.map(x=><li key={x.label} className={x.done?"done":undefined}>
-       {x.done?<CheckCircle2 size={20} aria-hidden/>:<Circle size={20} aria-hidden/>}<span>{x.label}<span className="sr-only">{x.done?" (เสร็จแล้ว)":" (ยังไม่เสร็จ)"}</span></span>{!x.done&&x.to&&<button type="button" className="btn quiet" onClick={()=>go(x.to!)}>ไปทำ</button>}</li>)}</ol></Panel>}
       <div className="stats">
        <div className="stat lead"><span>ยอดค้างชำระ</span><strong>{money(overview?.outstandingSatang)}</strong><small>{overview?.overdueInvoiceCount?`เลยกำหนด ${overview.overdueInvoiceCount} ใบ รวม ${money(overview.overdueSatang)}`:"ไม่มีบิลเลยกำหนด"}</small></div>
        <div className="stat"><span>ห้องมีผู้เช่า</span><strong>{overview?`${overview.occupied} / ${overview.rooms}`:"—"}</strong><small>จากห้องทั้งหมด</small></div>
        <div className="stat"><span>ห้องว่าง</span><strong>{overview?.available??"—"}</strong><small>พร้อมเปิดเช่า</small></div>
-       <div className="stat"><span>ออกบิลสะสม</span><strong>{money(overview?.totalBilledSatang)}</strong><small>ยอดเรียกเก็บ ไม่ใช่ยอดรับเงิน</small></div>
-      </div><Panel title={"ผังห้อง "+property.name} subtitle="เรียงตามชั้น"><div className="floor-plan">{floors.map(floor=><div className="floor" key={floor}><span className="floor-name">ชั้น {floor}</span><div className="room-grid">{rooms.filter(x=>x.floor===floor).map(x=>{const [text,tone]=statusOf(x.status);return <div className={"room-tile "+tone} key={x.id}><b>{x.number}</b><small>{text}</small></div>;})}</div></div>)}</div>{rooms.length===0&&<p className="empty">ยังไม่มีห้องพัก เพิ่มห้องแรกได้ที่เมนูห้องพัก</p>}</Panel>
+       <div className="stat wide"><span>ออกบิลสะสม</span><strong>{money(overview?.totalBilledSatang)}</strong><small>ยอดเรียกเก็บ ไม่ใช่ยอดรับเงิน</small></div>
+      </div>
+      {canManageBilling&&<UnpaidBills propertyId={property.id} propertyName={property.name} today={dateNow()} api={api}/>}
+      {setup.some(x=>!x.done)&&<Panel title="เริ่มใช้งาน" subtitle="ทำครบแล้วรายการนี้จะหายไปเอง"><ol className="setup">{setup.map(x=><li key={x.label} className={x.done?"done":undefined}>
+       {x.done?<CheckCircle2 size={20} aria-hidden/>:<Circle size={20} aria-hidden/>}<span>{x.label}<span className="sr-only">{x.done?" (เสร็จแล้ว)":" (ยังไม่เสร็จ)"}</span></span>{!x.done&&x.to&&<button type="button" className="btn quiet" onClick={()=>go(x.to!)}>ไปทำ</button>}</li>)}</ol></Panel>}
+      <Panel title={"ผังห้อง "+property.name} subtitle="เรียงตามชั้น"><div className="floor-plan">{floors.map(floor=><div className="floor" key={floor}><span className="floor-name">ชั้น {floor}</span><div className="room-grid">{rooms.filter(x=>x.floor===floor).map(x=>{const [text,tone]=statusOf(x.status);return <div className={"room-tile "+tone} key={x.id}><b>{x.number}</b><small>{text}</small></div>;})}</div></div>)}</div>{rooms.length===0&&<p className="empty">ยังไม่มีห้องพัก เพิ่มห้องแรกได้ที่เมนูห้องพัก</p>}</Panel>
       <Panel title="ภาพรวมยอดเรียกเก็บและรับชำระ" subtitle="ยอดอนุมัติเป็นการตรวจสอบด้วยมือของเจ้าของหอพัก ไม่ใช่หลักฐานจาก Bank API"><div className="payment-figures"><div><small>อนุมัติรับชำระสะสม</small><strong>{money(overview?.manuallyApprovedSatang)}</strong></div><div><small>ยอดบิลคงเหลือทั้งหมด</small><strong>{money(overview?.outstandingSatang)}</strong></div><div><small>ยอดเลยกำหนด ({overview?.overdueInvoiceCount??0} ใบ)</small><strong>{money(overview?.overdueSatang)}</strong></div></div></Panel>
       <div className="two-col"><Panel title="ค่าบริการเริ่มต้น" subtitle="ค่าเช่าและค่าน้ำไฟของหอพักเป็นค่าเริ่มต้น ห้องที่ราคาแตกต่างสามารถกำหนดอัตรารายห้องได้"><div className="rate-row"><span>ค่าเช่ารายเดือน</span><b>{money(property.rentSatang)}</b></div><div className="rate-row"><span>ค่าน้ำ / หน่วย</span><b>{money(property.waterSatangPerUnit)}</b></div><div className="rate-row"><span>ค่าไฟ / หน่วย</span><b>{money(property.electricSatangPerUnit)}</b></div></Panel>
       <Panel title="สถานะออกบิล" subtitle="ความพร้อมก่อนส่งใบแจ้งหนี้"><div className="rate-row"><span>รอบบิล</span><b>{cadenceText[property.cadence]??property.cadence}</b></div><div className="rate-row"><span>การยืนยันอัตราค่าน้ำไฟ</span><span className={"pill "+(property.complianceReviewedAt?"vacant":"occupied")}>{property.complianceReviewedAt?"ตรวจแล้ว":"รออนุมัติ"}</span></div><div className="rate-row"><span>ใบแจ้งหนี้ที่ออก</span><b>{overview?.issuedInvoices??0} ใบ</b></div></Panel></div>
@@ -307,8 +317,8 @@ function App(){
        <b>{r.number}</b><small>ชั้น {r.floor}</small><span className="pill">{statusOf(r.status)[0]}</span>
       </div>)}</div>{rooms.length===0&&<p className="empty">ยังไม่มีห้องพัก</p>}
      </Panel>}
-    {property&&section==="rooms"&&!isStaff&&<><Panel title="เพิ่มห้องพักใหม่" subtitle="ค่าเช่าและค่าน้ำไฟเริ่มจากค่าเริ่มต้นของหอพัก และปรับแยกเฉพาะห้องได้">{form(createRoom,<><div className="cols2"><Field label="หมายเลขห้อง"><input name="number" required placeholder="A101"/></Field><Field label="ชั้น"><input name="floor" type="number" min="0" defaultValue="1" required/></Field></div><RoomRateOverrides property={property}/></>)}</Panel>
-      <Panel title="รายการห้องพัก" subtitle="นัดเปลี่ยนอัตรารายห้องตามวันที่เริ่มรอบบิล: เว้นว่างเพื่อสืบทอด Master"><div className="room-list">{rooms.map(r=><details className="room-detail" key={r.id}><summary><span className="room-number"><DoorOpen size={20}/>{r.number} <small>ชั้น {r.floor}</small></span><span className={"pill "+statusOf(r.status)[1]}>{statusOf(r.status)[0]}</span><ChevronDown size={17}/></summary>
+    {property&&section==="rooms"&&!isStaff&&<><Fold open={rooms.length===0} title="เพิ่มห้องพักใหม่" subtitle="ค่าเช่าและค่าน้ำไฟเริ่มจากค่าเริ่มต้นของหอพัก และปรับแยกเฉพาะห้องได้">{form(createRoom,<><div className="cols2"><Field label="หมายเลขห้อง"><input name="number" required placeholder="A101"/></Field><Field label="ชั้น"><input name="floor" type="number" min="0" defaultValue="1" required/></Field></div><RoomRateOverrides property={property}/></>)}</Fold>
+      <Panel title="รายการห้องพัก" subtitle="นัดเปลี่ยนอัตรารายห้องตามวันที่เริ่มรอบบิล: เว้นว่างเพื่อใช้ราคาของหอพัก"><div className="room-list">{rooms.map(r=><details className="room-detail" key={r.id}><summary><span className="room-number"><DoorOpen size={20}/>{r.number} <small>ชั้น {r.floor}</small></span><span className={"pill "+statusOf(r.status)[1]}>{statusOf(r.status)[0]}</span><ChevronDown size={17}/></summary>
       {canManageBilling&&form(overrideRoom,<><input name="roomId" type="hidden" value={r.id}/><div className="cols3"><Field label="ค่าเช่า (บาท)"><input name="rent" type="number" min="0" step=".01" placeholder={String(property.rentSatang/100)} defaultValue={r.rentOverrideSatang===null?"":String(r.rentOverrideSatang/100)}/></Field><Field label="ค่าน้ำ (บาท)"><input name="water" type="number" min="0" step=".01" placeholder={String(property.waterSatangPerUnit/100)} defaultValue={r.waterOverrideSatang===null?"":String(r.waterOverrideSatang/100)}/></Field><Field label="ค่าไฟ (บาท)"><input name="electric" type="number" min="0" step=".01" placeholder={String(property.electricSatangPerUnit/100)} defaultValue={r.electricOverrideSatang===null?"":String(r.electricOverrideSatang/100)}/></Field></div><div className="cols3"><Field label="วันที่มีผล (วันเริ่มรอบบิล)">
        <input name="effectiveFrom" required type="date" min={dateNow()}/>
       </Field><Field label="เหตุผลปรับราคา">
@@ -318,7 +328,7 @@ function App(){
         roomId={r.id} api={api}/>}</details>)}</div></Panel>
       <Panel title="เปิดสัญญาเช่าห้อง" subtitle="เริ่มต้นผูกผู้เช่าเข้ากับห้องว่างก่อนจดมิเตอร์และออกบิล">{form(createLease,<div className="cols3"><Field label="ห้องว่าง"><select name="roomId" required>{rooms.filter(r=>r.status==="AVAILABLE").map(r=><option key={r.id} value={r.id}>{r.number}</option>)}</select></Field><Field label="ชื่อผู้เช่า"><input name="name" placeholder="ชื่อ-นามสกุล" required/></Field><Field label="วันเริ่มสัญญา"><input name="start" type="date" required defaultValue={dateNow()}/></Field></div>)}</Panel></>}
     {property&&section==="rooms"&&canManageBilling&&
-      <Panel title="สิ้นสุดสัญญาและย้ายออก (Owner)"
+      <Fold title="สิ้นสุดสัญญาและย้ายออก (Owner)"
        subtitle="ต้องมีเลขมิเตอร์วันสิ้นสุด บิลรอบสุดท้าย และชำระยอดครบทุกใบก่อนคืนห้อง">
        {leases.some(l=>l.status==="ACTIVE")?
         form(moveOut,<div className="cols3">
@@ -336,10 +346,10 @@ function App(){
          <p className="hint">ต้องตรวจสอบการคืนเงินประกันและภาระผูกพันตามสัญญานอกระบบก่อนยืนยัน
           ระบบจะไม่ตัดยอดหนี้หรือคืนเงินให้อัตโนมัติ</p>
         </div>):<p className="hint">ไม่มีสัญญาเช่าที่กำลังใช้งาน</p>}
-      </Panel>}
+      </Fold>}
     {property&&section==="meter"&&<>{(!isStaff||staffGrantLevel==="METER_READER")&&
       <MeterMonthlyEditor propertyId={property.id} rooms={rooms} cadence={property.cadence}
-       rollingAnchor={property.rollingAnchor} api={api} post={post} onSaved={()=>setMeterRevision(x=>x+1)}/>} {canManageBilling&&<Panel title="เปลี่ยนมิเตอร์น้ำ/ไฟ (Owner)"
+       rollingAnchor={property.rollingAnchor} api={api} post={post} onSaved={()=>setMeterRevision(x=>x+1)}/>} {canManageBilling&&<Fold title="เปลี่ยนมิเตอร์น้ำ/ไฟ (Owner)"
        subtitle="บันทึกหมายเลขเครื่อง ค่าปิดเก่า ค่าเริ่มใหม่ และเลขอ้างอิงหลักฐาน">
        {form(meterSwap,<div className="cols2">
         <Field label="ห้อง"><select name="roomId">
@@ -361,13 +371,13 @@ function App(){
         <Field label="เหตุผล"><input name="reason" required minLength={12}
          maxLength={500}/></Field>
        </div>)}
-      </Panel>}
+      </Fold>}
       <MeterEvidenceCenter key={property.id} propertyId={property.id} rooms={rooms} canUpload={!isStaff||staffGrantLevel==="METER_READER"} canReview={canManageBilling} api={api} post={post}/>
       {canManageBilling&&<MeterReplacementHistory propertyId={property.id} rooms={rooms} api={api}/>}
       {isStaff&&<StaffMeterReadings key={property.id} propertyId={property.id} rooms={rooms} api={api}/>}
       {!isStaff&&<div className="hint"><Gauge size={19}/> ระบบบันทึกค่าเริ่มใหม่ในวันที่เปลี่ยนโดยอัตโนมัติ และรวมหน่วยการใช้งานข้ามมิเตอร์ก่อนออกบิล ต้องมีค่าที่ต้นและปลายรอบบิลด้วย</div>}</>}
-    {property&&section==="billing"&&<><MeterMonthlyEditor key={property.id} propertyId={property.id} rooms={rooms} cadence={property.cadence} rollingAnchor={property.rollingAnchor} api={api} post={post} onSaved={()=>setMeterRevision(x=>x+1)}/>{canManageBilling&&<>{subscription?.plan.features.bulkBilling===false?<Panel title="ออกบิลทุกห้องในครั้งเดียว" subtitle="ตรวจยอดทุกห้องในตารางเดียว แล้วยืนยันออกทั้งชุด มีในแพ็กเกจโปรขึ้นไป" action={<button type="button" className="btn outline" onClick={()=>go("plan")}>ดูแพ็กเกจ</button>}><p className="hint">แพ็กเกจปัจจุบันออกบิลรายห้องได้ไม่จำกัด ที่ช่องด้านล่าง</p></Panel>:<BulkBillingCenter key={`${property.id}-${meterRevision}`} propertyId={property.id} cadence={property.cadence} api={api} post={post} onIssued={()=>loadProperty(property.id)}/>}<InvoiceCorrectionCenter propertyId={property.id} api={api} post={post} initialInvoiceId={correctionInvoiceId} onIssued={()=>loadProperty(property.id)}/></>}<SingleRoomBillingCenter key={`${property.id}-${meterRevision}`} propertyId={property.id} cadence={property.cadence} rooms={rooms} post={post} onIssued={()=>loadProperty(property.id)}/>
-      <Panel title="ใบแจ้งหนี้ที่ออกแล้ว" subtitle="ยอดเป็นหนี้ตั้งต้น; การรับชำระตรวจโดยเจ้าของจากหลักฐาน และยังไม่เชื่อม Bank API"><div className="table-scroll"><table><thead><tr><th>หมายเลขห้อง</th><th>รอบบิล</th><th>ครบกำหนด</th><th>ยอดเงิน</th><th>สถานะ</th><th>PDF</th></tr></thead><tbody>{invoices.map(i=><tr key={i.id}><td><b>{rooms.find(r=>r.id===i.roomId)?.number??"-"}</b></td><td>{i.periodStart} → {i.periodEnd}</td><td>{i.dueDate}</td><td>{money(i.amountSatang)}</td><td><span className={"pill "+(i.status==="VOID"?"":"vacant")}>{i.status==="VOID"?"ยกเลิก":"ออกแล้ว"}</span></td><td><a className="btn outline" href={"/v1/properties/"+property.id+"/invoices/"+i.id+"/billing-notice.pdf"} target="_blank" rel="noopener noreferrer">ดาวน์โหลด PDF</a></td></tr>)}</tbody></table>{invoices.length===0&&<p className="empty">ยังไม่มีบิล</p>}</div></Panel></>}
+    {property&&section==="billing"&&<><Fold title="แก้เลขมิเตอร์ก่อนออกบิล" subtitle="จดครบแล้วข้ามได้เลย"><MeterMonthlyEditor key={property.id} propertyId={property.id} rooms={rooms} cadence={property.cadence} rollingAnchor={property.rollingAnchor} api={api} post={post} onSaved={()=>setMeterRevision(x=>x+1)}/></Fold>{canManageBilling&&<>{subscription?.plan.features.bulkBilling===false?<Panel title="ออกบิลทุกห้องในครั้งเดียว" subtitle="ตรวจยอดทุกห้องในตารางเดียว แล้วยืนยันออกทั้งชุด มีในแพ็กเกจโปรขึ้นไป" action={<button type="button" className="btn outline" onClick={()=>go("plan")}>ดูแพ็กเกจ</button>}><p className="hint">แพ็กเกจปัจจุบันออกบิลรายห้องได้ไม่จำกัด ที่ช่องด้านล่าง</p></Panel>:<BulkBillingCenter key={`${property.id}-${meterRevision}`} propertyId={property.id} cadence={property.cadence} api={api} post={post} onIssued={()=>loadProperty(property.id)}/>}<InvoiceCorrectionCenter propertyId={property.id} api={api} post={post} initialInvoiceId={correctionInvoiceId} onIssued={()=>loadProperty(property.id)}/></>}<SingleRoomBillingCenter key={`${property.id}-${meterRevision}`} propertyId={property.id} cadence={property.cadence} rooms={rooms} post={post} onIssued={()=>loadProperty(property.id)}/>
+      <Panel title="ใบแจ้งหนี้ที่ออกแล้ว" subtitle="ยอดเป็นหนี้ตั้งต้น; การรับชำระตรวจโดยเจ้าของจากหลักฐาน และยังไม่เชื่อม Bank API"><div className="table-scroll"><table className="cards"><thead><tr><th>หมายเลขห้อง</th><th>รอบบิล</th><th>ครบกำหนด</th><th>ยอดเงิน</th><th>สถานะ</th><th>PDF</th></tr></thead><tbody>{invoices.map(i=><tr key={i.id}><td data-label="ห้อง"><b>{rooms.find(r=>r.id===i.roomId)?.number??"-"}</b></td><td data-label="รอบบิล">{thaiPeriod(i.periodStart,i.periodEnd)}</td><td data-label="ครบกำหนด">{thaiDay(i.dueDate)}</td><td data-label="ยอดเงิน">{money(i.amountSatang)}</td><td data-label="สถานะ"><span className={"pill "+(i.status==="VOID"?"":"vacant")}>{i.status==="VOID"?"ยกเลิก":"ออกแล้ว"}</span></td><td><a className="btn outline" href={"/v1/properties/"+property.id+"/invoices/"+i.id+"/billing-notice.pdf"} target="_blank" rel="noopener noreferrer">ดาวน์โหลด PDF</a></td></tr>)}</tbody></table>{invoices.length===0&&<p className="empty">ยังไม่มีบิล</p>}</div></Panel></>}
     {property&&section==="reports"&&canManageBilling&&
       <InvoiceRoomReport propertyId={property.id} propertyName={property.name} rooms={rooms} api={api}
        onIssue={()=>{setCorrectionInvoiceId(null);setSection("billing");}}
@@ -377,7 +387,7 @@ function App(){
     {property&&section==="invites"&&<OwnerInvitations key={property.id} propertyId={property.id} canApprove={canManageBilling} api={api} post={post}/>}
     {section==="staff"&&canManageBilling&&<StaffManagement key={orgId} orgId={orgId} properties={props} api={api} post={post}/>}
     {section==="profile"&&me&&<Panel title="โปรไฟล์ของฉัน" subtitle="ข้อมูลบัญชีที่ยืนยันผ่าน LINE"><div className="profile-summary"><div className="profile-avatar">{me.name.slice(0,1).toUpperCase()}</div><div><h2>{me.name}</h2><p>{me.role==="SUPER_ADMIN"?"ผู้ดูแลระบบ":hasTenantLease&&!me.memberships?.length?"ผู้เช่า":canManageBilling?"เจ้าของหอพัก":orgRole==="STAFF"?"พนักงาน":"สมาชิก"}</p></div></div><div className="profile-actions"><button className="btn outline" onClick={()=>void logout()}>ออกจากระบบ</button></div></Panel>}
-    {section==="tenant"&&<><StaffInviteClaim post={post}/><TenantPortal api={api} post={post}/></>}
+    {section==="tenant"&&<><TenantPortal api={api} post={post}/><StaffInviteClaim post={post}/></>}
     {property&&section==="settings"&&canManageBilling&&<PropertyRateSettings key={property.id} propertyId={property.id} cadence={property.cadence} current={property} api={api} post={post} onSaved={()=>void loadProps(orgId)}/>}
     {property&&section==="settings"&&<Panel title="ข้อมูลหอพัก" subtitle="ราคาตั้งต้นที่ใช้กับบิลใหม่"><div className="rate-row"><span>ชื่อหอพัก</span><b>{property.name}</b></div><div className="rate-row"><span>ที่อยู่</span><b>{property.address||"—"}</b></div><div className="rate-row"><span>รอบออกบิล</span><b>{cadenceText[property.cadence]??property.cadence}</b></div><div className="rate-row"><span>ค่าเช่า</span><b>{money(property.rentSatang)}</b></div><div className="rate-row"><span>ค่าน้ำ</span><b>{money(property.waterSatangPerUnit)}/หน่วย</b></div><div className="rate-row"><span>ค่าไฟ</span><b>{money(property.electricSatangPerUnit)}/หน่วย</b></div></Panel>}
     {property&&section==="settings"&&!isStaff&&<Panel title="เพิ่มหอพักอีกแห่ง" subtitle={subscription?`ใช้ไป ${subscription.usage.properties} จาก ${subscription.plan.limits.properties} แห่งของแพ็กเกจ${subscription.plan.name}`:undefined}>
@@ -387,6 +397,10 @@ function App(){
       {property&&<Panel title="ตรวจสอบข้อกำหนดค่าน้ำและค่าไฟ" subtitle="Super Admin เท่านั้น — ระบุหลักฐานอัตราที่กฎหมายและผู้ให้บริการอนุญาตก่อนเปิดออกบิล">{form(compliance,<><Field label="อ้างอิงหลักฐาน/เอกสารการตรวจสอบ"><input name="evidence" required minLength={8} placeholder="เอกสาร/URL/เลขอ้างอิง"/></Field><div className="cols2"><Field label="เพดานค่าน้ำ / หน่วย (บาท)"><input name="waterMax" required type="number" step=".01" min="0"/></Field><Field label="เพดานค่าไฟ / หน่วย (บาท)"><input name="electricMax" required type="number" step=".01" min="0"/></Field></div></>)}</Panel>}</>}
     </Suspense></ErrorBoundary>
    </main><footer className="footer">ApartMe ระบบบันทึกยอดรับเงินตามที่เจ้าของตรวจ ไม่ได้ยืนยันกับธนาคาร</footer>
+  </div>
+  <div className={"tabbar"+(menu?" is-hidden":"")} role="group" aria-label="ทางลัด">
+   {tabs.map(([label,icon,open,active])=><button type="button" key={label} className={active?"selected":undefined} aria-current={active?"page":undefined} onClick={open}>{icon}<span>{label}</span></button>)}
+   <button type="button" onClick={()=>setMenu(true)} aria-label="เมนู" aria-expanded={menu} aria-controls="apartme-primary-sidebar"><Menu size={22}/><span>เมนู</span></button>
   </div>
  </div>;
 }

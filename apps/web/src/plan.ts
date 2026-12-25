@@ -19,3 +19,7 @@ export const planNames:Record<PlanCode,string>={FREE:"ฟรี",PRO:"โปร"
 /** Whole baht without decimals, because plan prices are round numbers. */
 export const wholeBaht=(satang:number)=>(satang/100).toLocaleString("th-TH",{maximumFractionDigits:2});
 export const thaiDate=(iso:string)=>new Date(iso).toLocaleDateString("th-TH",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Bangkok"});
+/** A calendar day such as 2026-12-05, shown the Thai way without shifting it through time zones. */
+export const thaiDay=(day:string)=>new Date(day+"T00:00:00Z").toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"2-digit",timeZone:"UTC"});
+/** Billing periods end before `end`; people read the last day that counts. */
+export const thaiPeriod=(start:string,end:string)=>thaiDay(start)+" – "+thaiDay(new Date(Date.parse(end+"T00:00:00Z")-86400000).toISOString().slice(0,10));

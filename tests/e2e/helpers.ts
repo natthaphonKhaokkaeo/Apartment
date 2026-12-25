@@ -4,7 +4,9 @@ import {expect,type Page} from "@playwright/test";
 export async function openNavigation(page:Page){
  const nav=page.getByRole("navigation",{name:"เมนูหลัก"});
  await expect(page.locator(".topbar")).toBeVisible();
- if(!await nav.isVisible())await page.getByRole("button",{name:"เมนู",exact:true}).click();
+ // Ask the button, not the drawer: the drawer still counts as visible while it slides shut.
+ const toggle=page.getByRole("button",{name:"เมนู",exact:true});
+ if(await toggle.isVisible())await toggle.click();
  await expect(nav).toBeVisible();
  return nav;
 }
