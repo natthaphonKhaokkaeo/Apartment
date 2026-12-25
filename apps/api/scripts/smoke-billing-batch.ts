@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {strict as assert} from "node:assert";
 import {and,eq,inArray} from "drizzle-orm";
 import {db,sqlClient} from "../src/db/client.js";
-import {auditLogs,billingBatchRuns,invoiceLines,invoices,leases,memberships,meterReadings,organizations,properties,rooms,sessions,users} from "../src/db/schema.js";
+import {auditLogs,billingBatchRuns,invoiceLines,invoices,leases,memberships,meterReadings,organizations,organizationSubscriptions,properties,rooms,sessions,users} from "../src/db/schema.js";
 import {newSessionToken,tokenHash} from "../src/security.js";
 
 const base="http://127.0.0.1:8088",tag=randomUUID().slice(0,8);
@@ -42,6 +42,7 @@ async function main(){
   {organizationId:org.id,userId:owner.id,role:"OWNER"},
   {organizationId:org.id,userId:manager.id,role:"MANAGER"}
  ]);
+ await db.insert(organizationSubscriptions).values({organizationId:org.id,plan:"PRO",source:"ADMIN"});
  const common={complianceReviewedAt:new Date(),complianceEvidenceRef:"SYNTHETIC_BILLING_BATCH_NOT_LEGAL",
   waterAllowedMax:100,electricAllowedMax:100};
  const [property,foreignProperty]=await db.insert(properties).values([

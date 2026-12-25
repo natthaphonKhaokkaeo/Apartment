@@ -35,14 +35,14 @@ cat > "$scratch/run.sh" <<'RUN'
 set -euo pipefail
 cd "$APARTMENT_COVERAGE_ROOT/apps/api"
 node --import tsx scripts/check-db-schema-compatibility.ts
-for script in smoke smoke-staff smoke-independent-security smoke-load-gates smoke-http smoke-payment-concurrency smoke-financial-adjustments smoke-maintenance smoke-billing-batch smoke-deposits smoke-meter-evidence smoke-operation-notifications smoke-privacy smoke-privacy-link-race smoke-line-oa smoke-line-consent smoke-storage-s3 smoke-evidence-cleanup; do
+for script in smoke smoke-staff smoke-independent-security smoke-load-gates smoke-http smoke-payment-concurrency smoke-financial-adjustments smoke-maintenance smoke-billing-batch smoke-subscriptions smoke-deposits smoke-meter-evidence smoke-operation-notifications smoke-privacy smoke-privacy-link-race smoke-line-oa smoke-line-consent smoke-storage-s3 smoke-evidence-cleanup; do
  echo "RUNNING_IN_ISOLATED_DB $script"
  node --import tsx "scripts/$script.ts"
 done
 RUN
 export APARTMENT_COVERAGE_ROOT="$ROOT"
 if [[ -n "${APARTMENT_FOCUSED_SMOKE:-}" ]]; then
- case "$APARTMENT_FOCUSED_SMOKE" in smoke-billing-batch|smoke-deposits|smoke-meter-evidence|smoke-operation-notifications|smoke-privacy|smoke-privacy-link-race|smoke-http);; *) echo INVALID_FOCUSED_SMOKE >&2; exit 2;; esac
+ case "$APARTMENT_FOCUSED_SMOKE" in smoke-billing-batch|smoke-subscriptions|smoke-staff|smoke-deposits|smoke-meter-evidence|smoke-operation-notifications|smoke-privacy|smoke-privacy-link-race|smoke-http);; *) echo INVALID_FOCUSED_SMOKE >&2; exit 2;; esac
  (cd apps/api && node --import tsx "scripts/$APARTMENT_FOCUSED_SMOKE.ts")
  echo FOCUSED_POSTGRES_SMOKE_PASS
  exit 0

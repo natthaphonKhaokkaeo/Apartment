@@ -34,7 +34,7 @@ export const sessions = pgTable("sessions", {
   expiresAt: timestamp("expires_at", {withTimezone:true}).notNull(),
   revokedAt: timestamp("revoked_at", {withTimezone:true}),
   createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow()
-}, t => [index("idx_session_user").on(t.userId)]);
+}, t => [index("idx_session_user").on(t.userId),index("idx_session_expiry").on(t.expiresAt)]);
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -47,7 +47,39 @@ export const memberships = pgTable("memberships", {
   userId: uuid("user_id").notNull().references(() => users.id),
   role: roles("role").notNull(),
   status: accountStatus("status").notNull().default("ACTIVE")
-}, t => [uniqueIndex("uq_member_org_user").on(t.organizationId,t.userId)]);
+}, t => [uniqueIndex("uq_member_org_user").on(t.organizationId,t.userId),index("idx_member_user").on(t.userId)]);
+/** Plan of an organization. No row means FREE. A null period end on a paid plan means it does not expire. */
+export const subscriptionPlan=pgEnum("subscription_plan",["FREE","PRO","BUSINESS"]);
+export const subscriptionInterval=pgEnum("subscription_interval",["MONTHLY","YEARLY"]);
+export const subscriptionSource=pgEnum("subscription_source",["REQUEST","ADMIN","GRANDFATHERED"]);
+export const subscriptionRequestStatus=pgEnum("subscription_request_status",["PENDING","APPROVED","REJECTED","CANCELLED"]);
+export const organizationSubscriptions=pgTable("organization_subscriptions",{
+ organizationId:uuid("organization_id").primaryKey().references(()=>organizations.id,{onDelete:"cascade"}),
+ plan:subscriptionPlan("plan").notNull(),
+ currentPeriodEnd:timestamp("current_period_end",{withTimezone:true}),
+ source:subscriptionSource("source").notNull(),
+ updatedBy:uuid("updated_by").references(()=>users.id),
+ updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow()
+});
+export const subscriptionRequests=pgTable("subscription_requests",{
+ id:uuid("id").primaryKey().defaultRandom(),
+ organizationId:uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+ plan:subscriptionPlan("plan").notNull(),
+ billingInterval:subscriptionInterval("billing_interval").notNull(),
+ amountSatang:integer("amount_satang").notNull(),
+ status:subscriptionRequestStatus("status").notNull().default("PENDING"),
+ transferReference:varchar("transfer_reference",{length:60}).unique("uq_subscription_transfer_reference"),
+ requestedBy:uuid("requested_by").notNull().references(()=>users.id),
+ reviewedBy:uuid("reviewed_by").references(()=>users.id),
+ reviewNote:varchar("review_note",{length:300}),
+ createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+ reviewedAt:timestamp("reviewed_at",{withTimezone:true})
+},t=>[
+ uniqueIndex("uq_subscription_request_open").on(t.organizationId).where(sql`${t.status} = 'PENDING'`),
+ index("idx_subscription_request_org").on(t.organizationId,t.createdAt),
+ index("idx_subscription_request_queue").on(t.status,t.createdAt),
+ check("subscription_request_paid_plan",sql`${t.plan} <> 'FREE' AND ${t.amountSatang} > 0`)
+]);
 export const orgNotifications = pgTable("org_notifications", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id,{onDelete:"cascade"}),
@@ -174,7 +206,7 @@ export const leases = pgTable("leases", {
   endDate: date("end_date"),
   status: varchar("status", {length:16}).notNull().default("ACTIVE"),
   createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow()
-}, t => [index("idx_leases_room").on(t.roomId)]);
+}, t => [index("idx_leases_room").on(t.roomId),index("idx_leases_property").on(t.propertyId),index("idx_leases_tenant_subject").on(t.tenantLineSubject)]);
 export const leaseInvitations = pgTable("lease_invitations", {
  id: uuid("id").primaryKey().defaultRandom(),
  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
@@ -229,7 +261,7 @@ export const meterReadings = pgTable("meter_readings", {
   value: numeric("value", {precision:14,scale:3}).notNull(),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow()
-}, t => [uniqueIndex("uq_meter_room_day").on(t.roomId,t.kind,t.readAt)]);
+}, t => [uniqueIndex("uq_meter_room_day").on(t.roomId,t.kind,t.readAt),index("idx_meter_property_day").on(t.propertyId,t.readAt)]);
 /** Immutable physical meter changes, including evidence of the handover.
  * The synthetic reading on replacedAt belongs to the NEW meter.
  */
@@ -298,7 +330,7 @@ export const invoiceLines = pgTable("invoice_lines", {
   tariffSatang: integer("tariff_satang"),
   amountSatang: integer("amount_satang").notNull(),
   snapshot: jsonb("snapshot").notNull()
-});
+}, t => [index("idx_invoice_lines_invoice").on(t.invoiceId)]);
 export const paymentInstructions = pgTable("property_payment_instructions", {
  id: uuid("id").primaryKey().defaultRandom(),
  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
@@ -373,7 +405,7 @@ export const paymentLedger = pgTable("payment_ledger", {
  amountSatang: integer("amount_satang").notNull(),
  createdBy: uuid("created_by").notNull().references(() => users.id),
  createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow()
-},t=>[index("idx_payment_ledger_invoice").on(t.invoiceId)]);
+},t=>[index("idx_payment_ledger_invoice").on(t.invoiceId),index("idx_payment_ledger_property").on(t.propertyId)]);
 
 export const financeAdjustmentKind=pgEnum("finance_adjustment_kind",[
  "INTERNAL_CREDIT","REVERSE_MANUAL_PAYMENT","REFUND_REVIEW","DISPUTE_REVIEW"
@@ -470,7 +502,8 @@ export const lineOutbox = pgTable("line_outbox",{
  processedAt:timestamp("processed_at",{withTimezone:true})
 },t=>[
  uniqueIndex("uq_line_outbox_idempotency").on(t.bindingId,t.eventKey),
- index("idx_line_outbox_dispatch").on(t.status,t.nextAttemptAt)
+ index("idx_line_outbox_dispatch").on(t.status,t.nextAttemptAt),
+ index("idx_line_outbox_org_month").on(t.organizationId,t.createdAt)
 ]);
 
 export const lineOutboxDeadReviews=pgTable("line_outbox_dead_reviews",{
@@ -564,7 +597,7 @@ export const auditLogs = pgTable("audit_logs", {
   targetId: uuid("target_id"),
   metadata: jsonb("metadata").notNull().default({}),
   createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow()
-});
+}, t => [index("idx_audit_org_created").on(t.organizationId,t.createdAt)]);
 
 /** Deposit money is recorded manually, never inferred to be bank-confirmed. */
 export const depositReviewKind=pgEnum("deposit_review_kind",["DEDUCTION","REFUND_REVIEW","DISPUTE_REVIEW"]);

@@ -4,6 +4,7 @@ import {z} from "zod";
 import {db} from "../db/client.js";
 import {invoices,memberships} from "../db/schema.js";
 import {AppError,requireActor,requireProperty} from "../security.js";
+import {assertPlanFeature} from "../services/subscriptions.js";
 import {getFinancialPosition} from "../services/financial-position.js";
 import {serializeReceivablesCsv} from "../services/receivables-csv.js";
 
@@ -25,6 +26,7 @@ export async function registerReceivablesExportRoutes(app:FastifyInstance):Promi
      eq(memberships.status,"ACTIVE"))).limit(1);
    if(!member)throw new AppError(403,"RECEIVABLE_EXPORT_OWNER_REQUIRED");
   }
+  await assertPlanFeature(property.organizationId,"dataExport");
   const rows=await db.transaction(async tx=>{
    const bills=await tx.select({
     id:invoices.id,periodStart:invoices.periodStart,

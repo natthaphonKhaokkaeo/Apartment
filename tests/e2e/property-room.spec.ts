@@ -1,4 +1,5 @@
 import {expect, test} from "@playwright/test";
+import {openNavigation} from "./helpers.js";
 
 test("owner creates property, room, lease and meter reading with safe payloads", async ({page}) => {
  const propertyId = "property-created-e2e";
@@ -75,8 +76,7 @@ test("owner creates property, room, lease and meter reading with safe payloads",
   waterSatangPerUnit:1800,electricSatangPerUnit:400
  });
 
- const menu = page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible()) await menu.click();
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"ห้องพัก"}).click();
  await expect(page.getByRole("heading",{name:"เพิ่มห้องพักใหม่"})).toBeVisible();
@@ -101,12 +101,13 @@ test("owner creates property, room, lease and meter reading with safe payloads",
  await expect(page.getByText("บันทึกสัญญาเช่าแล้ว")).toBeVisible();
  expect(leasePayload).toMatchObject({roomId:"room-created-e2e",tenantName:"ผู้เช่าทดสอบ"});
 
- if(await menu.isVisible()) await menu.click();
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"จดมิเตอร์"}).click();
- await page.locator('form:has(input[name="value"]) input[name="value"]').fill("1234.000");
- await page.locator('form:has(input[name="value"]) button[type="submit"]').click();
- await expect(page.getByText("บันทึกเลขมิเตอร์เรียบร้อย")).toBeVisible();
+ const meter=page.getByRole("region",{name:"แก้ไขเลขมิเตอร์รายเดือนก่อนออกบิล"});
+ await meter.getByLabel("เลขสะสมปิดรอบเดือน").fill("1234.000");
+ await meter.getByRole("button",{name:"บันทึก / แก้ไขเลขมิเตอร์เดือนนี้"}).click();
+ await expect(meter.getByText(/บันทึกเลขน้ำรอบ/)).toBeVisible();
  expect(readingPayload).toMatchObject({
   roomId:"room-created-e2e",kind:"WATER",value:"1234.000"
  });

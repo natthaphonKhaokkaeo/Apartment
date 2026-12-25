@@ -35,7 +35,9 @@ try{
  assert.equal((await request(path+"/receipts",tokens[0],"POST",{...receipt,amountSatang:10001},"receive-"+tag)).status,409);
  assert.equal((await request(path+"/receipts",tokens[0],"POST",receipt,"duplicate-"+tag)).status,409);
  for(const n of [-1,0.5,2147483648])assert.equal((await request(path+"/receipts",tokens[0],"POST",{...receipt,amountSatang:n},"invalid-"+randomUUID())).status,400);
- for(const token of [tokens[2],tokens[3],tokens[4]])assert.equal((await request(path,token)).status,403);
+ for(const token of [tokens[2],tokens[3]])assert.equal((await request(path,token)).status,403);
+ // Platform administrators may read deposits since 2026-11-07; approving still needs a second owner.
+ assert.equal((await request(path,tokens[4])).status,200);
  assert.equal((await request(path+"/receipts",tokens[0],"POST",{...receipt,organizationId:org.id},"forged-"+tag)).status,400);
  const deduction={kind:"DEDUCTION",amountSatang:2000,reason:"Synthetic documented repair deduction"};
  const proposed=await request(path+"/reviews",tokens[0],"POST",deduction,"deduct-"+tag);assert.equal(proposed.status,201);

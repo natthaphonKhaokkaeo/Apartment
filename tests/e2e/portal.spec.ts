@@ -1,4 +1,5 @@
 import {expect,test,type Page} from "@playwright/test";
+import {openNavigation} from "./helpers.js";
 
 /**
  * Browser contract checks with explicit in-browser API mocks.
@@ -96,8 +97,7 @@ test("guest sees LINE entry point without tenant or owner data",async({page})=>{
 test("owner can read and mark an organization notification",async({page})=>{
  const requests=await intercept(page,owner);
  await page.goto("/");
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"}).getByRole("button",{name:"แจ้งเตือน"}).click();
  await expect(page.getByRole("heading",{name:"การแจ้งเตือน"})).toBeVisible();
  await expect(page.getByText("เพิ่มห้อง A101 ในที่พักแล้ว")).toBeVisible();
@@ -110,20 +110,19 @@ test("owner can read and mark an organization notification",async({page})=>{
 test("authenticated owner loads scoped overview and logs out",async({page})=>{
  const requests=await intercept(page,owner);
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
+ await openNavigation(page);
  await expect(page.getByRole("combobox",{name:"หอพัก"})).toHaveValue(propertyId);
  await expect(page.getByRole("button",{name:"รับชำระเงิน"})).toBeVisible();
  expect(requests).toContain(`GET /v1/properties/${propertyId}/overview`);
  expect(requests).toContain(`GET /v1/properties/${propertyId}/financial-report`);
  await expect(page.getByText(/ยอดออกบิล 2 ใบ/)).toBeVisible();
  await expect(page.getByText(/ยอดนี้ยังไม่ใช่การยืนยันจากธนาคาร/)).toBeVisible();
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"โปรไฟล์"}).click();
  await expect(page.getByRole("heading",{name:"โปรไฟล์ของฉัน"})).toBeVisible();
  await expect(page.getByText("เจ้าของหอพัก",{exact:true})).toBeVisible();
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
  await page.locator(".aside-bottom").getByRole("button",{name:"ออกจากระบบ"}).click();
  await expect(page.getByRole("button",{name:"เข้าสู่ระบบด้วย LINE"})).toBeVisible();
  await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toHaveCount(0);
@@ -144,7 +143,7 @@ test("SUPER_ADMIN can grant and remove platform administrator access from verifi
 test("STAFF navigation cannot access billing, payments, settings or admin",async({page})=>{
  const requests=await intercept(page,staff);
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
+ await openNavigation(page);
  await expect(page.getByRole("button",{name:"ห้องพัก"})).toBeVisible();
  await expect(page.getByRole("button",{name:"จดมิเตอร์"})).toBeVisible();
  await expect(page.getByRole("button",{name:"ออกบิล"})).toHaveCount(0);
@@ -220,9 +219,8 @@ test("owner invitation requires confirmation and exposes new code only after exp
   return route.fulfill(json([]));
  });
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"เชิญผู้เช่า"}).click();
  await expect(page.getByRole("heading",{name:"เชิญผู้เช่าเข้าใช้งาน LINE"})).toBeVisible();
@@ -275,9 +273,8 @@ test("owner approval of claimed LINE invite requires explicit confirmation",asyn
   revokedAt:null,claimantName:"ผู้เช่าทดสอบ",createdAt:"2026-11-04T00:00:00Z",
  }])));
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"เชิญผู้เช่า"}).click();
  await expect(page.getByRole("button",{name:"อนุมัติ",exact:true})).toBeVisible();
