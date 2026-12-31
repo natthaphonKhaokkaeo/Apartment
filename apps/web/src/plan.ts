@@ -2,7 +2,7 @@ export type PlanCode="FREE"|"PRO"|"BUSINESS";
 export type LimitKey="properties"|"rooms"|"members"|"lineMessagesPerMonth";
 export type Plan={code:PlanCode;name:string;tagline:string;monthlySatang:number;yearlySatang:number;
  limits:Record<LimitKey,number>;features:{bulkBilling:boolean;dataExport:boolean}};
-export type PublicConfig={liffId:string|null;supportContact:string|null;plans:Plan[]};
+export type PublicConfig={liffId:string|null;googleLogin?:boolean;lineMessaging?:boolean;supportContact:string|null;plans:Plan[]};
 export type SubscriptionRequest={id:string;plan:PlanCode;interval:"MONTHLY"|"YEARLY";amountSatang:number;
  status:"PENDING"|"APPROVED"|"REJECTED"|"CANCELLED";transferReference:string|null;reviewNote:string|null;
  createdAt:string;reviewedAt:string|null};

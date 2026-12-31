@@ -1,6 +1,7 @@
 import type {FastifyInstance} from "fastify";
 import {and,eq,inArray} from "drizzle-orm";
 import {z} from "zod";
+import {isLineSubject} from "../services/identity.js";
 import {config} from "../config.js";
 import {db} from "../db/client.js";
 import {auditLogs,leases,lineNotificationConsents,lineOaBindings,lineOutbox,organizations,properties,users} from "../db/schema.js";
@@ -22,6 +23,7 @@ export async function registerLineConsentRoutes(app:FastifyInstance){
  // Tenant sees only the active, verified LINE-linked leases belonging to their session.
  app.get("/v1/tenant/notification-consents",async(req,reply)=>{
   const actor=await requireActor(req),subject=await subjectFor(actor.id);
+  if(!isLineSubject(subject))return reply.header("cache-control","private, no-store").send([]);
   const rows=await db.select({leaseId:leases.id,organizationId:leases.organizationId,
    propertyName:properties.name}).from(leases)
    .innerJoin(properties,and(eq(properties.id,leases.propertyId),
@@ -55,6 +57,7 @@ export async function registerLineConsentRoutes(app:FastifyInstance){
  },async(req,reply)=>{
   const actor=await requireActor(req),subject=await subjectFor(actor.id);
   const {leaseId}=leaseParams.parse(req.params),input=change.parse(req.body);
+  if(!isLineSubject(subject))throw new AppError(409,"LINE_ACCOUNT_REQUIRED");
   const result=await db.transaction(async tx=>{
    // Lease lock serializes consent changes with owner-controlled tenant re-link and
    // avoids accidentally granting consent to a previous tenant of a room.

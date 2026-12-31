@@ -31,7 +31,7 @@ export function TenantPortal({api,post}:Api){
   e.preventDefault();setLoading(true);setMessage("");setError("");
   try{
    await post("/tenant/invitations/claim",{token:token.trim()});
-   setToken("");setMessage("ส่งคำขอผูก LINE แล้ว รอเจ้าของตรวจสอบและอนุมัติก่อนดูบิลได้");
+   setToken("");setMessage("ส่งคำขอผูกบัญชีแล้ว รอเจ้าของตรวจสอบและอนุมัติก่อนดูบิลได้");
    await reload();
   }catch(e){setError((e as Error).message);}finally{setLoading(false);}
  }
@@ -48,7 +48,7 @@ export function TenantPortal({api,post}:Api){
  return <div className="tenant">
   <div className="hero"><div><h2>สวัสดี ผู้พักอาศัย</h2><p>{home?`ห้อง ${home.roomNumber} ${home.propertyName}`:"ผูกบัญชีกับห้องก่อน แล้วบิลจะแสดงที่นี่"}</p></div><DoorOpen size={44} aria-hidden/></div>
   {message&&<p className="notice success" role="status">{message}</p>}{error&&<p className="notice danger" role="alert">{error}</p>}
-  {!linked&&<section className="panel"><div className="panel-head"><div><h2>ผูกบัญชี LINE กับห้องพัก</h2><p>รหัสเชิญมีอายุ 24 ชั่วโมงและใช้ได้ครั้งเดียว</p></div><KeyRound size={21} aria-hidden/></div>{linkForm}</section>}
+  {!linked&&<section className="panel"><div className="panel-head"><div><h2>ผูกบัญชีกับห้องพัก</h2><p>รหัสเชิญมีอายุ 24 ชั่วโมงและใช้ได้ครั้งเดียว</p></div><KeyRound size={21} aria-hidden/></div>{linkForm}</section>}
   {!linked&&<section className="panel"><div className="panel-head"><div><h2>สถานะคำขอ</h2><p>ข้อมูลบิลจะเปิดให้อ่านหลังเจ้าของอนุมัติ</p></div><ShieldCheck size={21}/></div>
     {invites.map(i=><div className="rate-row" key={i.id}><span>ขอผูกบัญชี {new Date(i.claimedAt).toLocaleDateString("th-TH")}</span>
      <b>{i.approvedAt?"อนุมัติแล้ว":i.revokedAt?"ยกเลิกแล้ว":"รอเจ้าของอนุมัติ"}</b></div>)}
@@ -70,18 +70,18 @@ export function TenantPortal({api,post}:Api){
   </section>
   <div id="tenant-maintenance"><TenantMaintenanceRequests api={api} post={post}
    leases={leases.map(l=>({leaseId:l.leaseId,roomNumber:l.roomNumber,propertyName:l.propertyName}))}/></div>
-  <section id="tenant-home" className="panel"><div className="panel-head"><div><h2>สัญญาเช่าของฉัน</h2><p>เห็นเฉพาะสัญญาที่เจ้าของยืนยันบัญชี LINE แล้ว</p></div><DoorOpen size={20}/></div>
+  <section id="tenant-home" className="panel"><div className="panel-head"><div><h2>สัญญาเช่าของฉัน</h2><p>เห็นเฉพาะสัญญาที่เจ้าของยืนยันบัญชีแล้ว</p></div><DoorOpen size={20}/></div>
    <div className="room-grid">{leases.map(l=><div className="room-tile" key={l.leaseId}><b>ห้อง {l.roomNumber}</b><span>{l.propertyName}</span><small>{l.propertyAddress}</small><span className="pill vacant">เริ่ม {thaiDay(l.startDate)}</span></div>)}</div>
    {!leases.length&&<p className="empty">ยังไม่มีสัญญาที่ผูกกับบัญชีนี้</p>}
   </section>
   <TenantNotificationPreferences api={api} leaseKey={leases.map(l=>l.leaseId).join(",")}/>
-  {(!linked||history.length>0)&&<section id="tenant-history" className="panel"><div className="panel-head"><div><h2>ใบแจ้งหนี้ย้อนหลังหลังย้ายออก</h2><p>แสดงเฉพาะบิลจากสัญญาที่สิ้นสุดแล้วและเคยผูกกับบัญชี LINE นี้ · อ่านอย่างเดียว</p></div><FileText size={20}/></div>
+  {(!linked||history.length>0)&&<section id="tenant-history" className="panel"><div className="panel-head"><div><h2>ใบแจ้งหนี้ย้อนหลังหลังย้ายออก</h2><p>แสดงเฉพาะบิลจากสัญญาที่สิ้นสุดแล้วและเคยผูกกับบัญชีนี้ · อ่านอย่างเดียว</p></div><FileText size={20}/></div>
    {history.map(b=><button type="button" className="tenant-bill" key={b.id} onClick={()=>void openInvoice(b.id,true)}>
     <div><b>{b.propertyName}</b><small>{thaiPeriod(b.periodStart,b.periodEnd)} · ครบกำหนด {thaiDay(b.dueDate)}</small></div>
     <span><strong>{baht(b.amountSatang)}</strong><small>ดูรายละเอียด</small></span></button>)}
    {!history.length&&<p className="empty">ไม่มีใบแจ้งหนี้ย้อนหลังที่เปิดให้ดู</p>}
   </section>}
-  {linked&&<Fold title="ผูกบัญชี LINE กับห้องอื่น" subtitle="ใช้รหัสเชิญจากเจ้าของหอพัก">{linkForm}</Fold>}
+  {linked&&<Fold title="ผูกบัญชีกับห้องอื่น" subtitle="ใช้รหัสเชิญจากเจ้าของหอพัก">{linkForm}</Fold>}
   <PrivacyCenter api={api} post={post}/>
   <section className="panel"><div className="panel-head"><div><h2>ข้อมูลส่วนบุคคลของฉัน</h2><p>ส่งออกข้อมูลสัญญาและใบแจ้งหนี้ของบัญชีที่ยืนยันแล้วในรูปแบบ JSON เพื่อเก็บสำเนา</p></div><FileText size={20}/></div>
    <a className="btn outline" href="/v1/tenant/privacy/export" download="tenant-data-export.json">ดาวน์โหลดข้อมูลของฉัน</a>

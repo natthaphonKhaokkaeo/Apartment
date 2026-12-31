@@ -2,6 +2,9 @@ import {registerPrivacyRequestRoutes} from "./routes/privacy-requests.js";
 import {registerSubscriptionRoutes} from "./routes/subscriptions.js";
 import {assertMayCreateOrganizationTx,assertPlanLimitTx} from "./services/subscriptions.js";
 import {clientKey} from "./services/client-key.js";
+import {GOOGLE_CALLBACK,registerGoogleLoginRoutes} from "./routes/google-login.js";
+import {signIn} from "./services/sign-in.js";
+import {isLineSubject} from "./services/identity.js";
 import {registerPlatformAdminRoutes} from "./routes/platform-admins.js";
 import {registerMeterRecordRoutes} from "./routes/meter-records.js";
 import {registerDepositRoutes} from "./routes/deposits.js";
@@ -15,7 +18,7 @@ import {z,ZodError} from "zod";
 import {config} from "./config.js";
 import {db,sqlClient} from "./db/client.js";
 import {users,sessions,organizations,memberships,properties,rooms,leases,meterReadings,invoices,invoiceLines,auditLogs,paymentLedger,financeAdjustmentEntries,propertyStaffGrants} from "./db/schema.js";
-import {AppError,newSessionToken,tokenHash,requireActor,requireOrg,requireProperty,requireAdmin} from "./security.js";
+import {AppError,tokenHash,requireActor,requireOrg,requireProperty,requireAdmin} from "./security.js";
 import {prepareInvoice} from "./services/billing.js";
 import {invoiceNoteLine,optionalInvoiceNote} from "./services/invoice-note.js";
 import {noLeaseRecipientName} from "./services/billing-lease.js";
@@ -86,6 +89,8 @@ app.setErrorHandler((e,req,res)=>{
 });
 app.addHook("onRequest",async req=>{
  if(["POST","PATCH","PUT","DELETE"].includes(req.method)){
+  // Google answers with a POST from its own page; that route is guarded by a one-time state cookie instead.
+  if(req.routeOptions.url===GOOGLE_CALLBACK)return;
   const origin=req.headers.origin;
   if(origin&&origin!==config.WEB_ORIGIN)throw new AppError(403,"UNTRUSTED_ORIGIN");
  }
@@ -119,12 +124,7 @@ app.post("/v1/auth/line/exchange",{config:{rateLimit:{max:20,timeWindow:"1 minut
  const data=await r.json() as {sub?:string;name?:string;aud?:string;iss?:string;exp?:number};
  if(!data.sub||data.aud!==config.LINE_CHANNEL_ID||data.iss!=="https://access.line.me"||!data.exp||data.exp*1000<Date.now())throw new AppError(401,"INVALID_LINE_CLAIMS");
  const root=!!config.SUPER_ADMIN_LINE_USER_ID&&data.sub===config.SUPER_ADMIN_LINE_USER_ID;
- const [u]=await db.insert(users).values({lineSubject:data.sub,displayName:data.name||"LINE User",platformRole:root?"SUPER_ADMIN":"USER"})
-  .onConflictDoUpdate({target:users.lineSubject,set:{displayName:data.name||"LINE User",...(root?{platformRole:"SUPER_ADMIN"}:{})}}).returning();
- if(u.status!=="ACTIVE")throw new AppError(403,"ACCOUNT_DISABLED");
- const token=newSessionToken();
- await db.insert(sessions).values({userId:u.id,tokenHash:tokenHash(token),expiresAt:new Date(Date.now()+604800000)});
- reply.setCookie("apartment_session",token,{httpOnly:true,secure:config.COOKIE_SECURE==="true",sameSite:"lax",path:"/",maxAge:604800});
+ const u=await signIn(reply,{subject:data.sub,name:data.name||"LINE User",root});
  if(config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN){
   try{
    const [activeMemberships,tenantLeases]=await Promise.all([
@@ -145,12 +145,13 @@ app.post("/v1/auth/line/exchange",{config:{rateLimit:{max:20,timeWindow:"1 minut
  }
  return {user:{id:u.id,name:u.displayName,platformRole:u.platformRole}};
 });
+await registerGoogleLoginRoutes(app);
 app.post("/v1/auth/logout",async(req,reply)=>{
  const token=req.cookies.apartment_session;
  if(token){
   const [sessionUser]=await db.select({lineSubject:users.lineSubject}).from(sessions)
    .innerJoin(users,eq(sessions.userId,users.id)).where(eq(sessions.tokenHash,tokenHash(token))).limit(1);
-  if(sessionUser&&config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN){
+  if(sessionUser&&isLineSubject(sessionUser.lineSubject)&&config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN){
    try{await unlinkRichMenuFromUser({channelAccessToken:config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN,lineUserId:sessionUser.lineSubject});}
    catch(error){const message=error instanceof Error?error.message:"unknown";req.log.warn({menuError:message.match(/HTTP_\d+/)?.[0]??"provider_or_network_error"},"LINE rich menu unlink failed during logout");}
   }

@@ -160,7 +160,7 @@ test("tenant without organization opens tenant-only self-service and no owner fi
   route.fulfill(json([])));
  await page.goto("/?section=tenant");
  await expect(page.getByRole("heading",{name:"สวัสดี ผู้พักอาศัย"})).toBeVisible();
- await expect(page.getByRole("heading",{name:"ผูกบัญชี LINE กับห้องพัก"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"ผูกบัญชีกับห้องพัก"})).toBeVisible();
  await expect(page.getByText("ยังไม่มีคำขอผูกบัญชี")).toBeVisible();
  const layout=await page.evaluate(()=>({width:innerWidth,contentWidth:document.documentElement.scrollWidth}));
  expect(layout.contentWidth).toBeLessThanOrEqual(layout.width+1);
@@ -237,7 +237,7 @@ test("owner invitation requires confirmation and exposes new code only after exp
  await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"เชิญผู้เช่า"}).click();
- await expect(page.getByRole("heading",{name:"เชิญผู้เช่าเข้าใช้งาน LINE"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"เชิญผู้เช่าเข้าใช้งาน"})).toBeVisible();
  await expect(page.locator(".invite-code")).toHaveCount(0);
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"สร้าง Invite Code ใหม่"}).click();
@@ -295,7 +295,7 @@ test("owner approval of claimed LINE invite requires explicit confirmation",asyn
  expect(approveCalls).toBe(0);
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"อนุมัติ",exact:true}).click();
- await expect(page.getByText("อนุมัติและผูก LINE แล้ว")).toBeVisible();
+ await expect(page.getByText("อนุมัติและผูกบัญชีแล้ว")).toBeVisible();
  expect(approveCalls).toBe(1);
 });
 
@@ -316,4 +316,24 @@ test("owner sees unpaid bills and can copy a reminder without bank details",asyn
  await expect(list.getByRole("status")).toContainText("คัดลอกข้อความ");
  const copied=await page.evaluate(()=>(window as unknown as {copied:string}).copied);
  expect(copied).toContain("4,200.00");expect(copied).toContain("/?section=tenant");
+});
+
+test("Google sign-in is offered, keeps the wanted page and explains a cancelled attempt",async({page})=>{
+ await intercept(page,null);
+ await page.route("**/v1/public/config",route=>route.fulfill(json({liffId:null,googleLogin:true,supportContact:null,plans:[]})));
+ await page.goto("/?section=tenant&login=cancelled");
+ await expect(page.getByRole("alert")).toContainText("ยังไม่ได้เข้าสู่ระบบ");
+ await expect(page).toHaveURL(/\/\?section=tenant$/);
+ await expect(page.getByRole("link",{name:"เข้าสู่ระบบด้วย Google"})).toHaveAttribute("href","/v1/auth/google/start?section=tenant");
+ await expect(page.getByRole("button",{name:"เข้าสู่ระบบด้วย LINE"})).toHaveCount(0);
+});
+
+test.describe("inside the LINE app",()=>{
+ test.use({userAgent:"Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36 Line/14.9.0"});
+ test("the sign-in link leaves for the phone's browser, because Google refuses in-app browsers",async({page})=>{
+  await intercept(page,null);
+  await page.route("**/v1/public/config",route=>route.fulfill(json({liffId:null,googleLogin:true,supportContact:null,plans:[]})));
+  await page.goto("/?section=tenant");
+  await expect(page.getByRole("link",{name:/เปิดในเบราว์เซอร์/})).toHaveAttribute("href","/?section=tenant&openExternalBrowser=1");
+ });
 });

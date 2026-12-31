@@ -3,9 +3,10 @@ import {Check,Minus} from "lucide-react";
 import {limitKeys,limitLabels,wholeBaht,type Plan} from "../plan.js";
 
 /** Plan comparison shared by the public page and the console, so both always show the same offer. */
-export function PlanCards({plans,interval,onInterval,current,action}:{
+export function PlanCards({plans,interval,onInterval,current,action,lineMessaging=false}:{
  plans:Plan[];interval:"MONTHLY"|"YEARLY";onInterval:(v:"MONTHLY"|"YEARLY")=>void;
- current?:string;action?:(plan:Plan)=>React.ReactNode;
+ /** LINE messages are only advertised while the service really sends them. */
+ lineMessaging?:boolean;current?:string;action?:(plan:Plan)=>React.ReactNode;
 }){
  return <>
   <div className="interval-switch" role="group" aria-label="รอบชำระค่าแพ็กเกจ">
@@ -19,7 +20,7 @@ export function PlanCards({plans,interval,onInterval,current,action}:{
     <p>{plan.tagline}</p>
     <div className="plan-price"><strong>{price===0?"0":wholeBaht(price)}</strong><span>บาท{price===0?" ตลอดไป":interval==="YEARLY"?" / ปี":" / เดือน"}</span></div>
     <ul>
-     {limitKeys.map(key=><li key={key}><Check size={17} aria-hidden/><span>{limitLabels[key].label} <b>{plan.limits[key].toLocaleString("th-TH")}</b> {limitLabels[key].unit}</span></li>)}
+     {limitKeys.filter(key=>lineMessaging||key!=="lineMessagesPerMonth").map(key=><li key={key}><Check size={17} aria-hidden/><span>{limitLabels[key].label} <b>{plan.limits[key].toLocaleString("th-TH")}</b> {limitLabels[key].unit}</span></li>)}
      <Feature on={plan.features.bulkBilling}>ออกบิลหลายห้องพร้อมกัน</Feature>
      <Feature on={plan.features.dataExport}>ส่งออกยอดลูกหนี้เป็น CSV</Feature>
     </ul>

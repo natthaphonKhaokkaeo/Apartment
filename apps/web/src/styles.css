@@ -157,6 +157,11 @@ details>summary.btn+.form{margin-top:18px}
 .room-detail[open] summary>svg{transform:rotate(180deg)}
 .room-detail .form{padding:14px 0}
 
+/* Sign-in choices */
+.login-options{display:flex;flex-wrap:wrap;gap:12px}
+.btn.google{background:#fff;color:#1f1f1f;border:1px solid #747775}
+.btn.google:hover{background:#f3f6f5}
+
 /* Unpaid bills */
 .unpaid ul{list-style:none;margin:0;padding:0}
 .unpaid li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}

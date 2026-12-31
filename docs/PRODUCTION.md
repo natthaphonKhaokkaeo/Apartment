@@ -19,14 +19,22 @@ infra/deploy-production.sh <old>   # previous release; its name is printed by ev
 Going back does not undo migrations. Migrations must therefore stay compatible with the release before them.
 
 ## Settings the owner must supply (`/etc/apartment/production.env`)
-1. `LINE_CHANNEL_ID`, `VITE_LIFF_ID`: a LINE Login channel and a LIFF app whose endpoint is `https://apartme.makmarket.io/`, scopes `openid` and `profile`. Until then the public page says login is not open.
-2. `SUPER_ADMIN_LINE_USER_ID`: the first administrator, needed to approve utility rates and plan requests.
+1. `GOOGLE_CLIENT_ID`: Google Cloud console, APIs & Services, Credentials, OAuth client of type **Web application** with the authorized redirect URI `https://apartme.makmarket.io/v1/auth/google/callback`. The consent screen must be **In production** or only test users can sign in. The client ID is public; the client secret is not used and must not be stored here.
+2. `SUPER_ADMIN_GOOGLE_EMAIL`: Gmail or Workspace address of the first administrator, needed to approve utility rates and plan requests. The role is given at sign-in.
+   LINE sign-in is optional: `LINE_CHANNEL_ID`, `VITE_LIFF_ID` (LIFF endpoint `https://apartme.makmarket.io/`, scopes `openid` and `profile`) and `SUPER_ADMIN_LINE_USER_ID`.
 3. `BILLING_PROMPTPAY_ID`, `BILLING_PROMPTPAY_NAME`: where customers pay for plans. Without them no QR is shown.
 4. `SUPPORT_CONTACT`: shown on the public page (optional).
 
-Then run `infra/deploy-production.sh` again. No rebuild of the web is needed for a new LIFF ID: the page reads it from `GET /v1/public/config`.
+Then run `infra/deploy-production.sh` again. No rebuild of the web is needed for new sign-in settings: the page reads it from `GET /v1/public/config`.
 
 LINE messages stay off: `LINE_OUTBOUND_MODE=disabled` and no worker service exists in the production file.
+
+## Google sign-in
+`GET /v1/auth/google/start` sends the browser to Google with a one-time state and nonce (cookie, 10 minutes). Google posts a signed ID token to `/v1/auth/google/callback`; `services/google-identity.ts` checks signature, audience, issuer, age and nonce. The account is `google:<Google ID>` in `users.line_subject`; the e-mail address is not stored.
+- A person who signs in with Google and later with LINE has two separate accounts. They are never joined automatically.
+- Google accounts cannot consent to LINE messages (`isLineSubject`).
+- Google refuses in-app browsers. Inside LINE the button reopens the page in the phone's browser (`openExternalBrowser=1`).
+- Test: `smoke-google-login.ts` (stand-in for Google's keys; `GOOGLE_TEST_JWKS_URL` is refused in production).
 
 ## Restore
 ```bash

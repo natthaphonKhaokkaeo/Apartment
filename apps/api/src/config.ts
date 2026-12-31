@@ -11,6 +11,11 @@ const schema = z.object({
  COOKIE_SECURE: z.enum(["true","false"]).default("true"),
  WEB_ORIGIN: z.string().url(),
  SUPER_ADMIN_LINE_USER_ID: z.string().optional(),
+ /** Public OAuth client ID ("Web application"). Unset: the page offers no Google sign-in. No client secret is used. */
+ GOOGLE_CLIENT_ID: z.preprocess(v=>v===""?undefined:v,z.string().trim().regex(/^[\w-]+\.apps\.googleusercontent\.com$/).optional()),
+ /** Gmail or Workspace address of the first platform administrator. */
+ SUPER_ADMIN_GOOGLE_EMAIL: z.preprocess(v=>v===""?undefined:v,z.string().trim().toLowerCase().pipe(z.email()).optional()),
+ GOOGLE_TEST_JWKS_URL: z.preprocess(v=>v===""?undefined:v,z.url().optional()),
  PRIVACY_PROFILE_ANONYMIZATION_APPROVED:z.enum(["true","false"]).default("false"),
  PRIVACY_PROFILE_RETENTION_DAYS:z.preprocess(v=>v===""?undefined:v,z.coerce.number().int().min(1).max(36500).optional()),
  PRIVACY_POLICY_EVIDENCE_REF:z.preprocess(v=>v===""?undefined:v,z.string().trim().min(12).max(200).optional()),
@@ -65,6 +70,7 @@ if(config.EVIDENCE_S3_ENDPOINT && config.EVIDENCE_S3_ENDPOINT.startsWith("http:/
 }
 if(config.NODE_ENV === "production" && config.COOKIE_SECURE !== "true") throw new Error("COOKIE_SECURE is required in production");
 
+if(config.NODE_ENV==="production"&&config.GOOGLE_TEST_JWKS_URL)throw new Error("GOOGLE_TEST_JWKS_URL_FORBIDDEN_IN_PRODUCTION");
 // Production stays fail-closed: private storage chosen explicitly, a real malware scanner, HTTPS origin and a proxy we trust.
 if(config.NODE_ENV === "production"){
  if(config.EVIDENCE_STORAGE_DRIVER==="local"&&!config.PAYMENT_EVIDENCE_DIR?.startsWith("/"))

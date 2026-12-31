@@ -11,7 +11,10 @@ if [ ! -e "$DIR/postgres.env" ]; then
   printf 'POSTGRES_PASSWORD=%s\n' "$pw" > "$DIR/postgres.env"
   cat > "$DIR/production.env" <<ENV
 DATABASE_URL=postgres://apartment:$pw@db:5432/apartment
-# LINE Login channel ID and LIFF ID. While VITE_LIFF_ID is empty the public page says login is not open yet.
+# Google sign-in: the public client ID (no secret is used) and the Google address of the first administrator.
+GOOGLE_CLIENT_ID=
+SUPER_ADMIN_GOOGLE_EMAIL=
+# LINE Login channel ID and LIFF ID. Optional. LINE sign-in is offered only when VITE_LIFF_ID is set.
 LINE_CHANNEL_ID=not-configured
 VITE_LIFF_ID=
 # LINE user ID (U...) of the first platform administrator.

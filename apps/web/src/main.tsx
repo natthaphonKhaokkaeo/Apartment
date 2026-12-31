@@ -61,6 +61,8 @@ const sections=navGroups.flatMap(g=>g.items);
 const cadenceText:Record<string,string>={MONTHLY:"รายเดือน",SEMI_MONTHLY:"เดือนละ 2 รอบ",EVERY_15_DAYS:"ทุก 15 วัน"};
 const roomStatus:Record<string,[string,string]>={OCCUPIED:["มีผู้เช่า","occupied"],AVAILABLE:["ว่าง","vacant"],MAINTENANCE:["ซ่อมบำรุง","repair"]};
 const statusOf=(status:string)=>roomStatus[status]??[status,""];
+const loginProblems:Record<string,string>={cancelled:"ยังไม่ได้เข้าสู่ระบบ กดปุ่มอีกครั้งเมื่อพร้อม",expired:"ใช้เวลานานเกินไปหรือเปิดคนละเบราว์เซอร์ กดเข้าสู่ระบบอีกครั้ง",
+ disabled:"บัญชีนี้ถูกปิดใช้งาน ติดต่อผู้ดูแลระบบ",unavailable:"ยังไม่เปิดให้เข้าสู่ระบบด้วย Google",failed:"Google ยืนยันตัวตนไม่สำเร็จ ลองอีกครั้ง"};
 const sectionFromUrl=():Section|null=>{const value=new URLSearchParams(window.location.search).get("section");return sections.some(([id])=>id===value)?value as Section:null;};
 const money=(n:number|undefined|null)=>"฿"+((n??0)/100).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const satang=parseSatang;
@@ -92,6 +94,7 @@ function App(){
   return()=>window.removeEventListener("keydown",onKeyDown);
  },[menu]);
  const notify=(message:string)=>{setError("");setSuccess(message);};
+ const [loginProblem,setLoginProblem]=useState("");
  const go=(next:Section)=>{setSection(next);setMenu(false);setError("");setSuccess("");setPlanBlocked(false);window.scrollTo(0,0);};
  useEffect(()=>{void api<PublicConfig>("/public/config").then(c=>{if(Array.isArray(c.plans))setPublicConfig(c);}).catch(()=>{});},[]);
  const loadSubscription=useCallback(async()=>{
@@ -129,6 +132,9 @@ function App(){
  useEffect(()=>{if(isStaff&&!["rooms","meter","tenant"].includes(section))setSection("rooms");},[isStaff,section]);
  useEffect(()=>{if(section==="admin"&&me?.role==="SUPER_ADMIN")void api<typeof admin>("/admin/overview").then(setAdmin).catch(e=>setError(e.message));},[section,me?.role]);
  async function run(task:()=>Promise<void>){setBusy(true);setError("");setSuccess("");setPlanBlocked(false);try{await task();}catch(e){setError((e as Error).message);setPlanBlocked(e instanceof ApiError&&e.status===402);}finally{setBusy(false);}}
+ // Google sends people back with a short reason; show it once and clean the address.
+ useEffect(()=>{const url=new URL(window.location.href),reason=url.searchParams.get("login");if(!reason)return;
+  setLoginProblem(loginProblems[reason]??loginProblems.failed);url.searchParams.delete("login");window.history.replaceState(null,"",url);},[]);
  async function login(){
   setLineBusy(true);setError("");
   try{
@@ -244,7 +250,7 @@ function App(){
   <form className="form" onSubmit={e=>{e.preventDefault();void fn(new FormData(e.currentTarget));}}>{content}<button className="btn primary" disabled={busy} type="submit">{busy?"กำลังบันทึก...":"บันทึกข้อมูล"}</button></form>);
  if(!me){
   if(!ready)return <div className="boot" role="status">กำลังเปิดระบบ…</div>;
-  return <LandingPage config={publicConfig} busy={lineBusy} error={error} onLogin={()=>void login()}/>;
+  return <LandingPage config={publicConfig} busy={lineBusy} error={error||loginProblem} onLogin={()=>void login()} section={sectionFromUrl()}/>;
  }
  const tenantOnly=hasTenantLease&&!me.memberships?.length&&me.role!=="SUPER_ADMIN";
  const visible=(id:Section)=>{
@@ -386,7 +392,7 @@ function App(){
     {property&&section==="maintenance"&&!isStaff&&<MaintenanceCenter key={property.id} propertyId={property.id} rooms={rooms} api={api} post={post} onRoomChanged={()=>loadProperty(property.id,isStaff)}/>}
     {property&&section==="invites"&&<OwnerInvitations key={property.id} propertyId={property.id} canApprove={canManageBilling} api={api} post={post}/>}
     {section==="staff"&&canManageBilling&&<StaffManagement key={orgId} orgId={orgId} properties={props} api={api} post={post}/>}
-    {section==="profile"&&me&&<Panel title="โปรไฟล์ของฉัน" subtitle="ข้อมูลบัญชีที่ยืนยันผ่าน LINE"><div className="profile-summary"><div className="profile-avatar">{me.name.slice(0,1).toUpperCase()}</div><div><h2>{me.name}</h2><p>{me.role==="SUPER_ADMIN"?"ผู้ดูแลระบบ":hasTenantLease&&!me.memberships?.length?"ผู้เช่า":canManageBilling?"เจ้าของหอพัก":orgRole==="STAFF"?"พนักงาน":"สมาชิก"}</p></div></div><div className="profile-actions"><button className="btn outline" onClick={()=>void logout()}>ออกจากระบบ</button></div></Panel>}
+    {section==="profile"&&me&&<Panel title="โปรไฟล์ของฉัน" subtitle="ข้อมูลบัญชีที่ใช้เข้าสู่ระบบ"><div className="profile-summary"><div className="profile-avatar">{me.name.slice(0,1).toUpperCase()}</div><div><h2>{me.name}</h2><p>{me.role==="SUPER_ADMIN"?"ผู้ดูแลระบบ":hasTenantLease&&!me.memberships?.length?"ผู้เช่า":canManageBilling?"เจ้าของหอพัก":orgRole==="STAFF"?"พนักงาน":"สมาชิก"}</p></div></div><div className="profile-actions"><button className="btn outline" onClick={()=>void logout()}>ออกจากระบบ</button></div></Panel>}
     {section==="tenant"&&<><TenantPortal api={api} post={post}/><StaffInviteClaim post={post}/></>}
     {property&&section==="settings"&&canManageBilling&&<PropertyRateSettings key={property.id} propertyId={property.id} cadence={property.cadence} current={property} api={api} post={post} onSaved={()=>void loadProps(orgId)}/>}
     {property&&section==="settings"&&<Panel title="ข้อมูลหอพัก" subtitle="ราคาตั้งต้นที่ใช้กับบิลใหม่"><div className="rate-row"><span>ชื่อหอพัก</span><b>{property.name}</b></div><div className="rate-row"><span>ที่อยู่</span><b>{property.address||"—"}</b></div><div className="rate-row"><span>รอบออกบิล</span><b>{cadenceText[property.cadence]??property.cadence}</b></div><div className="rate-row"><span>ค่าเช่า</span><b>{money(property.rentSatang)}</b></div><div className="rate-row"><span>ค่าน้ำ</span><b>{money(property.waterSatangPerUnit)}/หน่วย</b></div><div className="rate-row"><span>ค่าไฟ</span><b>{money(property.electricSatangPerUnit)}/หน่วย</b></div></Panel>}

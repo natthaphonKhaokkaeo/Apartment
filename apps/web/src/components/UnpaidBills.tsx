@@ -9,7 +9,7 @@ const lateDays=(due:string,today:string)=>Math.round((Date.parse(today)-Date.par
 export function reminderText(bill:Bill,propertyName:string,origin:string){
  return [`แจ้งยอดค้างชำระ ${propertyName} ห้อง ${bill.roomNumber}`,`รอบบิล ${thaiPeriod(bill.periodStart,bill.periodEnd)}`,
   `ยอดคงเหลือ ${baht(bill.outstandingSatang)}`,`ครบกำหนด ${thaiDay(bill.dueDate)}`,
-  `ดูบิลและแจ้งโอน: ${origin}/?section=tenant`,"หากโอนแล้ว ขออภัยและโปรดแจ้งสลิปให้ทราบ"].join("\n");
+  `ดูบิลและแจ้งโอน: ${origin}/?section=tenant&openExternalBrowser=1`,"หากโอนแล้ว ขออภัยและโปรดแจ้งสลิปให้ทราบ"].join("\n");
 }
 const FIRST=5;
 /** Who still owes money, oldest due date first. The server does the filtering, so old debts are never cut off by newer bills. */

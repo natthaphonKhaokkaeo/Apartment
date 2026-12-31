@@ -37,7 +37,7 @@ export async function registerSubscriptionRoutes(app:FastifyInstance){
  /** Everything the public page needs. Contains no secret: the LIFF ID is visible in every LIFF link. */
  app.get("/v1/public/config",async(_req,reply)=>{
   reply.header("cache-control","public, max-age=60");
-  return {liffId:config.VITE_LIFF_ID||null,supportContact:config.SUPPORT_CONTACT??null,
+  return {liffId:config.VITE_LIFF_ID||null,googleLogin:!!config.GOOGLE_CLIENT_ID,lineMessaging:config.LINE_OUTBOUND_MODE==="live",supportContact:config.SUPPORT_CONTACT??null,
    plans:PLAN_CODES.map(code=>PLANS[code])};
  });
  app.get("/v1/organizations/:orgId/subscription",async(req,reply)=>{

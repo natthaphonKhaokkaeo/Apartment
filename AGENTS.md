@@ -1,6 +1,6 @@
 # Agent development instructions
 - Read README.md and **docs/PHASES.md** (canonical handoff) and docs/implementation-status.md; preserve user work and uncommitted files.
-- Scope every DB operation through authenticated organization membership. SUPER_ADMIN only via trusted LINE bootstrap config.
+- Scope every DB operation through authenticated organization membership. SUPER_ADMIN only via trusted bootstrap config (LINE user ID or verified Google address) or another SUPER_ADMIN.
 - Money integer satang, readings milli-units, calendar intervals [start,end).
 - Invoice issue transaction + immutable snapshot + idempotency and audit; guard unverified tariffs.
 - Never skip tests or bypass verification. Do not push/deploy/schedule external messages or take real payments without authorization.
@@ -66,3 +66,4 @@
 
 - Production is `compose.production.yml` on apartme.makmarket.io; read docs/PRODUCTION.md. Startup is fail-closed on private evidence storage, ClamAV, HTTPS and secure cookies: never weaken those checks to make it start.
 - Plan limits (docs/SUBSCRIPTIONS.md) are enforced on the server with assertPlanLimitTx inside the write transaction. New countable resources or paid features must use it; hiding a button is not a limit. Never activate a plan without a SUPER_ADMIN decision.
+- Google sign-in (owner decision 2026-12-31) is the main way in; see docs/PRODUCTION.md. `users.line_subject` may hold `google:<id>`: check `isLineSubject` before anything that addresses LINE. Never join accounts by e-mail or name.
