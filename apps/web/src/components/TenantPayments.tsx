@@ -27,7 +27,10 @@ export function TenantPayments({invoiceId,api}:Api&{invoiceId:string}){
    api<Claim[]>("/tenant/payment-claims"),
    api<{mode:"DIRECT_S3"|"SERVER_MULTIPART"}>("/evidence-upload-mode")
   ]);
-  setBank(b);setSummary(s);setClaims(c.filter(x=>x.invoiceId===invoiceId));setUploadMode(mode.mode);
+  setBank(b);setSummary(s);
+  // Most people transfer the whole balance; it can still be changed.
+  if(s.outstandingSatang>0)setAmount(v=>v||(s.outstandingSatang/100).toFixed(2));
+  setClaims(c.filter(x=>x.invoiceId===invoiceId));setUploadMode(mode.mode);
  }
  useEffect(()=>{setAmount("");setKey(crypto.randomUUID());setFile(null);setError("");setMessage("");void reload().catch(e=>setError((e as Error).message));},[invoiceId]);
  async function directUpload(file:File,moneySatang:number,paidAtIso:string,idempotencyKey:string){

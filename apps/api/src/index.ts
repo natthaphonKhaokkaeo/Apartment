@@ -1,4 +1,10 @@
 import {registerPrivacyRequestRoutes} from "./routes/privacy-requests.js";
+import {registerSubscriptionRoutes} from "./routes/subscriptions.js";
+import {assertMayCreateOrganizationTx,assertPlanLimitTx} from "./services/subscriptions.js";
+import {clientKey} from "./services/client-key.js";
+import {GOOGLE_CALLBACK,registerGoogleLoginRoutes} from "./routes/google-login.js";
+import {signIn} from "./services/sign-in.js";
+import {isLineSubject} from "./services/identity.js";
 import {registerPlatformAdminRoutes} from "./routes/platform-admins.js";
 import {registerMeterRecordRoutes} from "./routes/meter-records.js";
 import {registerDepositRoutes} from "./routes/deposits.js";
@@ -12,7 +18,7 @@ import {z,ZodError} from "zod";
 import {config} from "./config.js";
 import {db,sqlClient} from "./db/client.js";
 import {users,sessions,organizations,memberships,properties,rooms,leases,meterReadings,invoices,invoiceLines,auditLogs,paymentLedger,financeAdjustmentEntries,propertyStaffGrants} from "./db/schema.js";
-import {AppError,newSessionToken,tokenHash,requireActor,requireOrg,requireProperty,requireAdmin} from "./security.js";
+import {AppError,tokenHash,requireActor,requireOrg,requireProperty,requireAdmin} from "./security.js";
 import {prepareInvoice} from "./services/billing.js";
 import {invoiceNoteLine,optionalInvoiceNote} from "./services/invoice-note.js";
 import {noLeaseRecipientName} from "./services/billing-lease.js";
@@ -56,7 +62,10 @@ const app=Fastify({logger:{redact:["req.headers.cookie","req.headers.authorizati
 await app.register(cookie);
 await app.register(cors,{origin:config.WEB_ORIGIN,credentials:true});
 await app.register(helmet);
-await app.register(rateLimit,{max:90,timeWindow:"1 minute"});
+// Behind Traefik every request comes from the same address; without clientKey all visitors would share one quota.
+await app.register(rateLimit,{max:config.RATE_LIMIT_PER_MINUTE,timeWindow:"1 minute",
+ allowList:req=>req.url==="/healthz"||req.url==="/readyz",
+ keyGenerator:req=>clientKey(req.ip,req.headers["x-forwarded-for"],config.TRUST_FORWARDED_FOR==="true")});
 type Actor=Awaited<ReturnType<typeof requireActor>>;
 const uuid=z.uuid(),satang=z.number().int().min(0).max(2147483647),day=z.iso.date();
 const take=<T extends z.ZodTypeAny>(s:T,v:unknown):z.infer<T>=>s.parse(v);
@@ -72,13 +81,16 @@ app.setErrorHandler((e,req,res)=>{
  if(e instanceof AppError)return res.code(e.statusCode).send({error:e.code});
  if(e instanceof Error && "code" in e && e.code==="FST_REQ_FILE_TOO_LARGE")return res.code(413).send({error:"EVIDENCE_FILE_TOO_LARGE"});
  if(e instanceof Error && "code" in e && e.code==="FST_INVALID_MULTIPART_CONTENT_TYPE")return res.code(415).send({error:"MULTIPART_REQUIRED"});
- if(e instanceof Error && "code" in e && e.code==="23505")return res.code(409).send({error:"DUPLICATE_RESOURCE"});
+ // Drizzle wraps the driver error, so PostgreSQL's code sits on the cause.
+ if(e instanceof Error&&[e,e.cause].some(x=>x instanceof Error&&"code" in x&&x.code==="23505"))return res.code(409).send({error:"DUPLICATE_RESOURCE"});
  if(e instanceof Error && "statusCode" in e && typeof e.statusCode==="number" && e.statusCode>=400 && e.statusCode<500)
   return res.code(e.statusCode).send({error:e.statusCode===429?"RATE_LIMITED":"REQUEST_REJECTED"});
  req.log.error(e);return res.code(500).send({error:"INTERNAL_ERROR"});
 });
 app.addHook("onRequest",async req=>{
  if(["POST","PATCH","PUT","DELETE"].includes(req.method)){
+  // Google answers with a POST from its own page; that route is guarded by a one-time state cookie instead.
+  if(req.routeOptions.url===GOOGLE_CALLBACK)return;
   const origin=req.headers.origin;
   if(origin&&origin!==config.WEB_ORIGIN)throw new AppError(403,"UNTRUSTED_ORIGIN");
  }
@@ -91,7 +103,7 @@ app.post("/v1/admin/line/rich-menus/provision",async req=>{
  try{return {menus:await provisionLineRichMenus({channelAccessToken:config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN,liffId:config.VITE_LIFF_ID})};}
  catch(error){const message=error instanceof Error?error.message:"unknown";req.log.error({menuError:message.match(/HTTP_\d+/)?.[0]??"provider_or_network_error"},"LINE rich menu provisioning failed");throw new AppError(502,"LINE_RICH_MENU_PROVISION_FAILED");}
 });
-app.post("/v1/auth/line/exchange",async(req,reply)=>{
+app.post("/v1/auth/line/exchange",{config:{rateLimit:{max:20,timeWindow:"1 minute"}}},async(req,reply)=>{
  const b=take(z.object({idToken:z.string().min(100).max(8192)}),req.body);
  const r=await fetch("https://api.line.me/oauth2/v2.1/verify",{
   method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
@@ -112,12 +124,7 @@ app.post("/v1/auth/line/exchange",async(req,reply)=>{
  const data=await r.json() as {sub?:string;name?:string;aud?:string;iss?:string;exp?:number};
  if(!data.sub||data.aud!==config.LINE_CHANNEL_ID||data.iss!=="https://access.line.me"||!data.exp||data.exp*1000<Date.now())throw new AppError(401,"INVALID_LINE_CLAIMS");
  const root=!!config.SUPER_ADMIN_LINE_USER_ID&&data.sub===config.SUPER_ADMIN_LINE_USER_ID;
- const [u]=await db.insert(users).values({lineSubject:data.sub,displayName:data.name||"LINE User",platformRole:root?"SUPER_ADMIN":"USER"})
-  .onConflictDoUpdate({target:users.lineSubject,set:{displayName:data.name||"LINE User",...(root?{platformRole:"SUPER_ADMIN"}:{})}}).returning();
- if(u.status!=="ACTIVE")throw new AppError(403,"ACCOUNT_DISABLED");
- const token=newSessionToken();
- await db.insert(sessions).values({userId:u.id,tokenHash:tokenHash(token),expiresAt:new Date(Date.now()+604800000)});
- reply.setCookie("apartment_session",token,{httpOnly:true,secure:config.COOKIE_SECURE==="true",sameSite:"lax",path:"/",maxAge:604800});
+ const u=await signIn(reply,{subject:data.sub,name:data.name||"LINE User",root});
  if(config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN){
   try{
    const [activeMemberships,tenantLeases]=await Promise.all([
@@ -138,12 +145,13 @@ app.post("/v1/auth/line/exchange",async(req,reply)=>{
  }
  return {user:{id:u.id,name:u.displayName,platformRole:u.platformRole}};
 });
+await registerGoogleLoginRoutes(app);
 app.post("/v1/auth/logout",async(req,reply)=>{
  const token=req.cookies.apartment_session;
  if(token){
   const [sessionUser]=await db.select({lineSubject:users.lineSubject}).from(sessions)
    .innerJoin(users,eq(sessions.userId,users.id)).where(eq(sessions.tokenHash,tokenHash(token))).limit(1);
-  if(sessionUser&&config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN){
+  if(sessionUser&&isLineSubject(sessionUser.lineSubject)&&config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN){
    try{await unlinkRichMenuFromUser({channelAccessToken:config.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN,lineUserId:sessionUser.lineSubject});}
    catch(error){const message=error instanceof Error?error.message:"unknown";req.log.warn({menuError:message.match(/HTTP_\d+/)?.[0]??"provider_or_network_error"},"LINE rich menu unlink failed during logout");}
   }
@@ -172,6 +180,7 @@ app.get("/v1/organizations",async req=>{
 app.post("/v1/organizations",async(req,reply)=>{
  const a=await requireActor(req),b=take(z.object({name:z.string().trim().min(2).max(120)}),req.body);
  const created=await db.transaction(async tx=>{
+  if(a.role!=="SUPER_ADMIN")await assertMayCreateOrganizationTx(tx,a.id);
   const [o]=await tx.insert(organizations).values(b).returning();
   await tx.insert(memberships).values({organizationId:o.id,userId:a.id,role:"OWNER"});
   await tx.insert(auditLogs).values({actorId:a.id,organizationId:o.id,action:"ORG_CREATED",targetId:o.id,metadata:{}});
@@ -225,8 +234,13 @@ app.post("/v1/organizations/:orgId/properties",async(req,reply)=>{
   cadence:z.enum(["MONTHLY","SEMI_MONTHLY","EVERY_15_DAYS"]).default("MONTHLY"),
   rollingAnchor:day.nullable().optional(),dueDays:z.number().int().min(0).max(60).default(7)
  }).refine(v=>v.cadence!=="EVERY_15_DAYS"||!!v.rollingAnchor,{message:"rollingAnchor required"}),req.body);
- const [p]=await db.insert(properties).values({...b,organizationId:orgId}).returning();
- await audit(a,orgId,"PROPERTY_CREATED",p.id);return reply.code(201).send(p);
+ const p=await db.transaction(async tx=>{
+  await assertPlanLimitTx(tx,orgId,"properties");
+  const [created]=await tx.insert(properties).values({...b,organizationId:orgId}).returning();
+  await tx.insert(auditLogs).values({actorId:a.id,organizationId:orgId,action:"PROPERTY_CREATED",targetId:created.id,metadata:{}});
+  return created;
+ });
+ return reply.code(201).send(p);
 });
 app.get("/v1/properties/:propertyId/overview",async req=>{
  const a=await requireActor(req),p=await requireProperty(a,params(req.params));
@@ -294,6 +308,7 @@ app.post("/v1/properties/:propertyId/rooms",async(req,reply)=>{
  const a=await requireActor(req),p=await requireProperty(a,params(req.params),true);
  const b=take(override.extend({number:z.string().trim().min(1).max(50),floor:z.number().int().min(0).max(300).default(1)}),req.body);
  const [r]=await db.transaction(async tx=>{
+  await assertPlanLimitTx(tx,p.organizationId,"rooms");
   const [room]=await tx.insert(rooms).values({...b,organizationId:p.organizationId,propertyId:p.id}).returning();
   await notifyOrganizationMembersTx(tx,p.organizationId,{eventKey:`ROOM_CREATED:${room.id}`,kind:"ROOM_CREATED",
    title:"เพิ่มห้องพักใหม่",body:`เพิ่มห้อง ${room.number} ในที่พักแล้ว`});
@@ -481,8 +496,9 @@ app.post("/v1/admin/properties/:propertyId/compliance",async req=>{
 });
 app.get("/v1/admin/overview",async req=>{
  const a=await requireActor(req);requireAdmin(a);
- const [o,p,r,i]=await Promise.all([db.select().from(organizations),db.select().from(properties),db.select().from(rooms),db.select().from(invoices)]);
- return {organizationCount:o.length,propertyCount:p.length,roomCount:r.length,invoiceCount:i.length};
+ const [organizationCount,propertyCount,roomCount,invoiceCount]=await Promise.all([
+  db.$count(organizations),db.$count(properties),db.$count(rooms),db.$count(invoices)]);
+ return {organizationCount,propertyCount,roomCount,invoiceCount};
 });
 await registerTenantRoutes(app);
 await registerFormerTenantHistoryRoutes(app);
@@ -514,4 +530,19 @@ await registerMeterRecordRoutes(app);
 await registerPrivacyRequestRoutes(app);
 await registerPlatformAdminRoutes(app);
 await registerNotificationRoutes(app);
+await registerSubscriptionRoutes(app);
 await app.listen({host:config.HOST,port:config.PORT});
+
+// Expired sessions are useless; without this the table only grows.
+const purgeSessions=()=>db.delete(sessions).where(lt(sessions.expiresAt,new Date(Date.now()-86400000)))
+ .catch(error=>app.log.error({err:error},"expired session cleanup failed"));
+const purgeTimer=setInterval(()=>void purgeSessions(),6*3600000);purgeTimer.unref();void purgeSessions();
+// Let running requests (an invoice being issued) finish before a deploy replaces this process.
+let stopping=false;
+const stop=async()=>{
+ if(stopping)return;stopping=true;clearInterval(purgeTimer);
+ const force=setTimeout(()=>process.exit(1),15000);force.unref();
+ try{await app.close();await sqlClient.end({timeout:5});process.exit(0);}
+ catch(error){app.log.error({err:error},"shutdown failed");process.exit(1);}
+};
+process.on("SIGTERM",()=>void stop());process.on("SIGINT",()=>void stop());

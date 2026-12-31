@@ -49,6 +49,9 @@ jobs:
         run: git diff --check HEAD^ HEAD
       - name: Offline backup script syntax safety
         run: |
+          bash -n infra/deploy-production.sh
+          bash -n infra/backup-production.sh
+          bash -n infra/production-secrets.sh
           bash -n infra/deploy-apartment-dev.sh
           bash -n infra/build-apartment-dev.sh
           bash -n infra/verify-apartment-dev.sh
@@ -120,3 +123,16 @@ jobs:
           name: api-postgres-coverage
           path: coverage/postgres/coverage-summary.json
           if-no-files-found: warn
+
+  production-images:
+    name: Production images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: API image, runtime packages only
+        run: docker build -f infra/production.Dockerfile --target api -t apartment-api:ci .
+      - name: Web image and nginx configuration
+        run: |
+          docker build -f infra/production.Dockerfile --target web -t apartment-web:ci .
+          docker run --rm apartment-web:ci nginx -t

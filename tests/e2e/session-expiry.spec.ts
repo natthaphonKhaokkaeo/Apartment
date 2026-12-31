@@ -1,4 +1,5 @@
 import {expect, test} from "@playwright/test";
+import {openNavigation} from "./helpers.js";
 
 test("expired server session clears owner navigation after reload", async ({page}) => {
  let authorized = true;
@@ -22,7 +23,7 @@ test("expired server session clears owner navigation after reload", async ({page
   return reply(403,{error:"FORBIDDEN"});
  });
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
+ await openNavigation(page);
  expect(organizationReads).toBe(1);
 
  authorized = false;

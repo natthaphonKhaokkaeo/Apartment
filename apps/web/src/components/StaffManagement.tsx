@@ -44,7 +44,7 @@ export function StaffManagement({orgId,properties,api,post}:{
     role,propertyId:role==="STAFF"?propertyId:null,level:role==="STAFF"?level:null
    });
    setNewToken(result.token);
-   setNotice("สร้างคำเชิญแล้ว รหัสแสดงเพียงครั้งเดียว ผู้รับต้องยืนยันด้วยบัญชี LINE ก่อนเจ้าของอนุมัติ");
+   setNotice("สร้างคำเชิญแล้ว รหัสแสดงเพียงครั้งเดียว ผู้รับต้องยืนยันด้วยบัญชีก่อนเจ้าของอนุมัติ");
   });
  };
  const approve=(invite:Invitation)=>action(async()=>{
@@ -137,7 +137,7 @@ export function StaffInviteClaim({post}: {post:Post}){
   }catch(e){setError((e as Error).message)}finally{setPending(false)}
  };
  return <section className="panel"><div className="panel-head"><div><h2>รับคำเชิญเป็นพนักงาน</h2>
-  <p>บัญชี LINE ที่เข้าสู่ระบบจะถูกผูกกับคำเชิญหลังเจ้าของอนุมัติเท่านั้น</p></div></div>
+  <p>บัญชีที่เข้าสู่ระบบจะถูกผูกกับคำเชิญหลังเจ้าของอนุมัติเท่านั้น</p></div></div>
   <form className="form" onSubmit={e=>void claim(e)}>
    <label className="field"><span>รหัสเชิญจากเจ้าของ</span><input value={token} onChange={e=>setToken(e.target.value)}
     required minLength={40} maxLength={128} autoComplete="off"/></label>

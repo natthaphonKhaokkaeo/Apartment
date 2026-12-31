@@ -1,5 +1,6 @@
 import {and,eq,isNull} from "drizzle-orm";
 import {db} from "../db/client.js";
+import {hasPlanCapacity} from "./subscriptions.js";
 import {invoices,leases,lineOaBindings,lineNotificationConsents,lineOutbox} from "../db/schema.js";
 
 type Scope={bindingId:string;organizationId:string;leaseId:string;recipientLineUserId:string};
@@ -31,7 +32,7 @@ export function notificationPurposeAllowed(kind:NotificationKind){return kind!==
 export async function queueLeaseNotificationTx(tx:Pick<typeof db,"select"|"insert">,
  invoice:Pick<typeof invoices.$inferSelect,"id"|"leaseId"|"organizationId"|"propertyId">,
  kind:NotificationKind):
- Promise<"QUEUED"|"INELIGIBLE"|"ALREADY_QUEUED">{
+ Promise<"QUEUED"|"INELIGIBLE"|"ALREADY_QUEUED"|"PLAN_LIMIT">{
  if(!notificationPurposeAllowed(kind))return "INELIGIBLE";
  if(!invoice.leaseId)return "INELIGIBLE";
  const [[lease],[binding]]=await Promise.all([
@@ -54,6 +55,8 @@ export async function queueLeaseNotificationTx(tx:Pick<typeof db,"select"|"inser
   isNull(lineNotificationConsents.revokedAt)
  )).limit(1);
  if(!isActiveTenantConsent(consent,scope))return "INELIGIBLE";
+ // The bill itself is always issued; only the extra LINE message depends on the plan.
+ if(!await hasPlanCapacity(tx,scope.organizationId,"lineMessagesPerMonth"))return "PLAN_LIMIT";
  const [created]=await tx.insert(lineOutbox).values({
   bindingId:scope.bindingId,organizationId:scope.organizationId,
   consentId:consent.id,leaseId:scope.leaseId,

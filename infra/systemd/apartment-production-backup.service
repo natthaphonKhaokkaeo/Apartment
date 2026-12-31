@@ -1,0 +1,7 @@
+[Unit]
+Description=Apartment production backup
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/apartment-backup
+Nice=10

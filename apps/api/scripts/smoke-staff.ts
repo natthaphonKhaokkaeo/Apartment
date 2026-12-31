@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {strict as assert} from "node:assert";
 import {eq,inArray} from "drizzle-orm";
 import {db,sqlClient} from "../src/db/client.js";
-import {auditLogs,memberships,organizations,properties,propertyStaffGrants,rooms,
+import {auditLogs,memberships,organizations,organizationSubscriptions,properties,propertyStaffGrants,rooms,
  sessions,staffInvitations,users,meterReadings} from "../src/db/schema.js";
 import {newSessionToken,tokenHash} from "../src/security.js";
 
@@ -47,6 +47,7 @@ async function main(){
  const [orgA,orgB]=await db.insert(organizations).values([{name:"Staff smoke A "+tag},
   {name:"Staff smoke B "+tag}]).returning();
  created.orgs.push(orgA.id,orgB.id);
+ await db.insert(organizationSubscriptions).values({organizationId:orgA.id,plan:"PRO",source:"ADMIN"});
  await db.insert(memberships).values([
   {organizationId:orgA.id,userId:owner.id,role:"OWNER"},
   {organizationId:orgB.id,userId:otherOwner.id,role:"OWNER"},
@@ -69,7 +70,8 @@ async function main(){
  assert.equal((await request(staff+"/members",outsider.token)).status,403);
  assert.equal((await request(staff+"/members",manager.token)).status,403);
  assert.equal((await createInvitation(manager.token,{role:"STAFF",propertyId:p1.id,level:"VIEWER"})).status,403);
- assert.equal((await createInvitation(root.token,{role:"MANAGER"})).status,403);
+ // Platform administrators may do owner-level team actions since 2026-11-07; managers still may not.
+ assert.equal((await createInvitation(root.token,{role:"MANAGER"})).status,201);
  assert.equal((await createInvitation(owner.token,{role:"STAFF",propertyId:p3.id,level:"VIEWER"})).status,404);
  assert.equal((await createInvitation(owner.token,{role:"STAFF",level:"VIEWER"})).status,400);
  assert.equal((await createInvitation(owner.token,{role:"MANAGER",propertyId:p1.id})).status,400);

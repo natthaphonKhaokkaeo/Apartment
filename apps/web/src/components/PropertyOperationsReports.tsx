@@ -12,11 +12,11 @@ type FinancialReport={
   netManualApprovedSatang:number;internalCreditSatang:number;outstandingSatang:number};
 };
 type Props={
- propertyId:string;
+ propertyId:string;canExport:boolean;
  api:<T>(path:string,options?:RequestInit)=>Promise<T>;
 };
 /** Read-only owner overview for occupancy and receivables reporting. */
-export function PropertyOperationsReports({propertyId,api}:Props){
+export function PropertyOperationsReports({propertyId,canExport,api}:Props){
  const [data,setData]=useState<OccupancyReport|null>(null);
  const [financial,setFinancial]=useState<FinancialReport|null>(null);
  const [error,setError]=useState("");
@@ -40,10 +40,10 @@ export function PropertyOperationsReports({propertyId,api}:Props){
    <div><h2><BarChart3 size={19}/> รายงานห้องพักและยอดลูกหนี้</h2>
     <p>ตรวจสอบสถานะห้องเทียบสัญญาที่ใช้งาน และดาวน์โหลดรายงานยอดเงินเป็นสตางค์</p>
    </div>
-   <a className="btn outline" href={`/v1/properties/${propertyId}/receivables.csv`}
+   {canExport?<a className="btn outline" href={`/v1/properties/${propertyId}/receivables.csv`}
     download={`receivables-${propertyId}.csv`}>
     <Download size={16}/> ส่งออก CSV
-   </a>
+   </a>:<span className="pill">ส่งออก CSV มีในแพ็กเกจโปรขึ้นไป</span>}
   </div>
   {loading&&<p role="status"><RefreshCw size={16}/> กำลังโหลดรายงาน...</p>}
   {error&&<p className="notice danger" role="alert">โหลดข้อมูลไม่สำเร็จ: {error}</p>}

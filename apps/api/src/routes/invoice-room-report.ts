@@ -1,5 +1,5 @@
 import type {FastifyInstance} from "fastify";
-import {and,desc,eq,gte,inArray,lte,sql} from "drizzle-orm";
+import {and,asc,desc,eq,gte,inArray,lte,sql} from "drizzle-orm";
 import {z} from "zod";
 import {db} from "../db/client.js";
 import {financeAdjustmentEntries,invoices,leases,paymentLedger,rooms} from "../db/schema.js";
@@ -9,7 +9,14 @@ import {reportInvoiceFinancials,safeRoomInvoiceReportRange} from "../services/in
 
 const params=z.object({propertyId:z.uuid()});
 const query=z.object({roomId:z.uuid().optional(),from:z.iso.date().optional(),
- to:z.iso.date().optional(),status:z.enum(["ISSUED","VOID"]).optional()}).strict();
+ to:z.iso.date().optional(),status:z.enum(["ISSUED","VOID"]).optional(),
+ unpaid:z.literal("true").optional()}).strict();
+/** Same formula as computeFinancialPosition, so old debts are found before the row limit applies. */
+const stillOwed=sql`${invoices.status}='ISSUED' and ${invoices.amountSatang}
+ > coalesce((select sum(${paymentLedger.amountSatang}) from ${paymentLedger} where ${paymentLedger.invoiceId}=${invoices.id}),0)
+ + coalesce((select sum(case ${financeAdjustmentEntries.kind} when 'INTERNAL_CREDIT' then ${financeAdjustmentEntries.amountSatang}
+   when 'REVERSE_MANUAL_PAYMENT' then -${financeAdjustmentEntries.amountSatang} else 0 end)
+   from ${financeAdjustmentEntries} where ${financeAdjustmentEntries.invoiceId}=${invoices.id}),0)`;
 const MAX_ROWS=250;
 const safeAmount=(value:string|number|null)=>{
  const amount=Number(value??0);
@@ -41,8 +48,9 @@ export async function registerInvoiceRoomReportRoutes(app:FastifyInstance){
     filters.roomId?eq(invoices.roomId,filters.roomId):undefined,
     filters.status?eq(invoices.status,filters.status):undefined,
     filters.from?gte(invoices.periodStart,filters.from):undefined,
-    filters.to?lte(invoices.periodStart,filters.to):undefined))
-   .orderBy(desc(invoices.createdAt),desc(invoices.id)).limit(MAX_ROWS+1);
+    filters.to?lte(invoices.periodStart,filters.to):undefined,
+    filters.unpaid?stillOwed:undefined))
+   .orderBy(...(filters.unpaid?[asc(invoices.dueDate),asc(invoices.id)]:[desc(invoices.createdAt),desc(invoices.id)])).limit(MAX_ROWS+1);
   const limited=rows.length>MAX_ROWS,items=rows.slice(0,MAX_ROWS),ids=items.map(item=>item.id);
   const [payments,adjustments]=ids.length?await Promise.all([
    db.select({invoiceId:paymentLedger.invoiceId,amount:sql<string>`sum(${paymentLedger.amountSatang})`})

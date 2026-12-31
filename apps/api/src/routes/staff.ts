@@ -6,6 +6,7 @@ import {db} from "../db/client.js";
 import {auditLogs,memberships,organizations,properties,propertyStaffGrants,staffInvitations,users} from "../db/schema.js";
 import {AppError,requireActor,requireOrg,type Actor} from "../security.js";
 import {staffInviteTargetIsValid} from "../services/staff-permissions.js";
+import {assertPlanLimitTx} from "../services/subscriptions.js";
 import {notifyOrganizationMembersTx} from "../services/org-notifications.js";
 
 const uuid=z.uuid();
@@ -121,6 +122,7 @@ export async function registerStaffRoutes(app:FastifyInstance){
     eq(memberships.organizationId,orgId),eq(memberships.userId,invite.claimedBy))).limit(1);
    if(existing?.role==="OWNER"||(invite.role==="STAFF"&&existing?.role==="MANAGER"&&existing.status==="ACTIVE"))
     throw new AppError(409,"STAFF_MEMBERSHIP_CONFLICT");
+   if(existing?.status!=="ACTIVE")await assertPlanLimitTx(tx,orgId,"members");
    if(existing){
     await tx.update(memberships).set({role:invite.role,status:"ACTIVE"}).where(eq(memberships.id,existing.id));
    }else{

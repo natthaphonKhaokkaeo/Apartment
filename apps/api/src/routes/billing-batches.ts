@@ -6,6 +6,7 @@ import {parseDay} from "@apartment/domain";
 import {db} from "../db/client.js";
 import {auditLogs,billingBatchRuns,invoices,invoiceLines,leases,memberships,organizations,properties,rooms,users,type BillingBatchSnapshot} from "../db/schema.js";
 import {AppError,requireActor,requireProperty} from "../security.js";
+import {assertPlanFeature} from "../services/subscriptions.js";
 import {prepareInvoice,validBillingPeriod} from "../services/billing.js";
 import {noLeaseRecipientName} from "../services/billing-lease.js";
 import {invoiceNoteLine,optionalInvoiceNote} from "../services/invoice-note.js";
@@ -103,6 +104,8 @@ export async function registerBillingBatchRoutes(app:FastifyInstance){
  app.post("/v1/properties/:propertyId/billing-batch-runs/preview",async(req,reply)=>{
   const actor=await requireActor(req),{propertyId}=z.object({propertyId:id}).parse(req.params);
   const property=await requireProperty(actor,propertyId,true);
+  await assertOwner(actor.id,property,db);
+  await assertPlanFeature(property.organizationId,"bulkBilling");
   const body=z.object({start:day,endExclusive:day,note:optionalInvoiceNote}).parse(req.body);
   const key=req.headers["idempotency-key"];
   if(typeof key!=="string"||key.length<8||key.length>128)throw new AppError(400,"IDEMPOTENCY_KEY_REQUIRED");
@@ -136,6 +139,8 @@ export async function registerBillingBatchRoutes(app:FastifyInstance){
  app.post("/v1/properties/:propertyId/billing-batch-runs/:runId/approve",async(req,reply)=>{
   const actor=await requireActor(req),{propertyId,runId}=z.object({propertyId:id,runId:id}).parse(req.params);
   const property=await requireProperty(actor,propertyId,true);
+  await assertOwner(actor.id,property,db);
+  await assertPlanFeature(property.organizationId,"bulkBilling");
   const body=z.object({confirmed:z.literal(true),previewHash:z.string().regex(/^[a-f0-9]{64}$/)}).parse(req.body);
   const result=await db.transaction(async tx=>{
    // Active user/org/OWNER locks precede the property lock, matching deposit scope order.

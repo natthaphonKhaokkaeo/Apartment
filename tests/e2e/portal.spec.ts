@@ -1,4 +1,5 @@
 import {expect,test,type Page} from "@playwright/test";
+import {openNavigation} from "./helpers.js";
 
 /**
  * Browser contract checks with explicit in-browser API mocks.
@@ -96,8 +97,7 @@ test("guest sees LINE entry point without tenant or owner data",async({page})=>{
 test("owner can read and mark an organization notification",async({page})=>{
  const requests=await intercept(page,owner);
  await page.goto("/");
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"}).getByRole("button",{name:"แจ้งเตือน"}).click();
  await expect(page.getByRole("heading",{name:"การแจ้งเตือน"})).toBeVisible();
  await expect(page.getByText("เพิ่มห้อง A101 ในที่พักแล้ว")).toBeVisible();
@@ -110,20 +110,19 @@ test("owner can read and mark an organization notification",async({page})=>{
 test("authenticated owner loads scoped overview and logs out",async({page})=>{
  const requests=await intercept(page,owner);
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
+ await openNavigation(page);
  await expect(page.getByRole("combobox",{name:"หอพัก"})).toHaveValue(propertyId);
  await expect(page.getByRole("button",{name:"รับชำระเงิน"})).toBeVisible();
  expect(requests).toContain(`GET /v1/properties/${propertyId}/overview`);
- expect(requests).toContain(`GET /v1/properties/${propertyId}/financial-report`);
  await expect(page.getByText(/ยอดออกบิล 2 ใบ/)).toBeVisible();
+ expect(requests).toContain(`GET /v1/properties/${propertyId}/financial-report`);
  await expect(page.getByText(/ยอดนี้ยังไม่ใช่การยืนยันจากธนาคาร/)).toBeVisible();
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"โปรไฟล์"}).click();
  await expect(page.getByRole("heading",{name:"โปรไฟล์ของฉัน"})).toBeVisible();
  await expect(page.getByText("เจ้าของหอพัก",{exact:true})).toBeVisible();
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
  await page.locator(".aside-bottom").getByRole("button",{name:"ออกจากระบบ"}).click();
  await expect(page.getByRole("button",{name:"เข้าสู่ระบบด้วย LINE"})).toBeVisible();
  await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toHaveCount(0);
@@ -144,7 +143,7 @@ test("SUPER_ADMIN can grant and remove platform administrator access from verifi
 test("STAFF navigation cannot access billing, payments, settings or admin",async({page})=>{
  const requests=await intercept(page,staff);
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
+ await openNavigation(page);
  await expect(page.getByRole("button",{name:"ห้องพัก"})).toBeVisible();
  await expect(page.getByRole("button",{name:"จดมิเตอร์"})).toBeVisible();
  await expect(page.getByRole("button",{name:"ออกบิล"})).toHaveCount(0);
@@ -161,7 +160,7 @@ test("tenant without organization opens tenant-only self-service and no owner fi
   route.fulfill(json([])));
  await page.goto("/?section=tenant");
  await expect(page.getByRole("heading",{name:"สวัสดี ผู้พักอาศัย"})).toBeVisible();
- await expect(page.getByRole("heading",{name:"ผูกบัญชี LINE กับห้องพัก"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"ผูกบัญชีกับห้องพัก"})).toBeVisible();
  await expect(page.getByText("ยังไม่มีคำขอผูกบัญชี")).toBeVisible();
  const layout=await page.evaluate(()=>({width:innerWidth,contentWidth:document.documentElement.scrollWidth}));
  expect(layout.contentWidth).toBeLessThanOrEqual(layout.width+1);
@@ -186,6 +185,20 @@ test("tenant can open only a server-authorized invoice with immutable line detai
  await expect(page.getByText("ค่าเช่าเดือนตุลาคม")).toBeVisible();
  await page.getByRole("button",{name:"ปิด",exact:true}).click();
  await expect(page.getByRole("heading",{name:"รายละเอียดใบแจ้งหนี้"})).toHaveCount(0);
+});
+
+test("tenant with a linked room sees the newest bill before anything else",async({page})=>{
+ const bill=(id:string,dueDate:string,amountSatang:number)=>({id,leaseId:"lease-1",propertyName:"หอพักทดสอบ",
+  periodStart:"2026-10-01",periodEnd:"2026-11-01",dueDate,amountSatang,status:"ISSUED"});
+ await intercept(page,{id:"tenant-e2e",name:"ผู้เช่าทดสอบ",role:"USER",memberships:[]});
+ await page.route("**/v1/organizations",route=>route.fulfill(json([])));
+ await page.route("**/v1/tenant/leases",route=>route.fulfill(json([{leaseId:"lease-1",tenantName:"ผู้เช่าทดสอบ",roomNumber:"A101",
+  propertyName:"หอพักทดสอบ",propertyAddress:"",startDate:"2026-01-01",endDate:null}])));
+ await page.route("**/v1/tenant/invoices",route=>route.fulfill(json([bill("old","2026-10-07",100000),bill("new","2026-11-07",200000)])));
+ await page.goto("/");
+ await expect(page.locator(".tenant-bill").first()).toContainText("2,000.00");
+ await expect(page.locator(".tenant section.panel").first()).toHaveAttribute("id","tenant-invoices");
+ await expect(page.locator(".aside-bottom small")).toHaveText("ผู้เช่า");
 });
 
 test("tenant UI does not disclose invoice details after server IDOR denial",async({page})=>{
@@ -220,12 +233,11 @@ test("owner invitation requires confirmation and exposes new code only after exp
   return route.fulfill(json([]));
  });
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"เชิญผู้เช่า"}).click();
- await expect(page.getByRole("heading",{name:"เชิญผู้เช่าเข้าใช้งาน LINE"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"เชิญผู้เช่าเข้าใช้งาน"})).toBeVisible();
  await expect(page.locator(".invite-code")).toHaveCount(0);
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"สร้าง Invite Code ใหม่"}).click();
@@ -275,15 +287,53 @@ test("owner approval of claimed LINE invite requires explicit confirmation",asyn
   revokedAt:null,claimantName:"ผู้เช่าทดสอบ",createdAt:"2026-11-04T00:00:00Z",
  }])));
  await page.goto("/");
- await expect(page.getByRole("navigation",{name:"เมนูหลัก"})).toBeVisible();
- const menu=page.getByRole("button",{name:"เมนู"});
- if(await menu.isVisible())await menu.click();
+ await openNavigation(page);
+ await openNavigation(page);
  await page.getByRole("navigation",{name:"เมนูหลัก"})
   .getByRole("button",{name:"เชิญผู้เช่า"}).click();
  await expect(page.getByRole("button",{name:"อนุมัติ",exact:true})).toBeVisible();
  expect(approveCalls).toBe(0);
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"อนุมัติ",exact:true}).click();
- await expect(page.getByText("อนุมัติและผูก LINE แล้ว")).toBeVisible();
+ await expect(page.getByText("อนุมัติและผูกบัญชีแล้ว")).toBeVisible();
  expect(approveCalls).toBe(1);
+});
+
+test("owner sees unpaid bills and can copy a reminder without bank details",async({page})=>{
+ await intercept(page,owner);
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,"share",{value:undefined,configurable:true});
+  Object.defineProperty(navigator,"clipboard",{value:{writeText:async(t:string)=>{(window as unknown as {copied:string}).copied=t;}},configurable:true});
+ });
+ await page.route("**/v1/properties/*/invoice-room-report?unpaid=true",route=>route.fulfill(json({limited:false,
+  summary:{invoiceCount:1,billedSatang:420000,paidSatang:0,outstandingSatang:420000},items:[{id:"late",roomId:"r",roomNumber:"B205",tenantName:"ผู้เช่าทดสอบ",
+   periodStart:"2020-10-01",periodEnd:"2020-11-01",dueDate:"2020-11-07",amountSatang:420000,paidSatang:0,creditSatang:0,
+   outstandingSatang:420000,status:"ISSUED",voidReason:null,replacesInvoiceId:null,createdAt:"2020-11-01T00:00:00Z"}]})));
+ await page.goto("/");
+ const list=page.getByRole("region",{name:"บิลค้างชำระ"});
+ await expect(list).toContainText("เลยกำหนด");
+ await list.getByRole("button",{name:/ทวงห้อง B205/}).click();
+ await expect(list.getByRole("status")).toContainText("คัดลอกข้อความ");
+ const copied=await page.evaluate(()=>(window as unknown as {copied:string}).copied);
+ expect(copied).toContain("4,200.00");expect(copied).toContain("/?section=tenant");
+});
+
+test("Google sign-in is offered, keeps the wanted page and explains a cancelled attempt",async({page})=>{
+ await intercept(page,null);
+ await page.route("**/v1/public/config",route=>route.fulfill(json({liffId:null,googleLogin:true,supportContact:null,plans:[]})));
+ await page.goto("/?section=tenant&login=cancelled");
+ await expect(page.getByRole("alert")).toContainText("ยังไม่ได้เข้าสู่ระบบ");
+ await expect(page).toHaveURL(/\/\?section=tenant$/);
+ await expect(page.getByRole("link",{name:"เข้าสู่ระบบด้วย Google"})).toHaveAttribute("href","/v1/auth/google/start?section=tenant");
+ await expect(page.getByRole("button",{name:"เข้าสู่ระบบด้วย LINE"})).toHaveCount(0);
+});
+
+test.describe("inside the LINE app",()=>{
+ test.use({userAgent:"Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36 Line/14.9.0"});
+ test("the sign-in link leaves for the phone's browser, because Google refuses in-app browsers",async({page})=>{
+  await intercept(page,null);
+  await page.route("**/v1/public/config",route=>route.fulfill(json({liffId:null,googleLogin:true,supportContact:null,plans:[]})));
+  await page.goto("/?section=tenant");
+  await expect(page.getByRole("link",{name:/เปิดในเบราว์เซอร์/})).toHaveAttribute("href","/?section=tenant&openExternalBrowser=1");
+ });
 });

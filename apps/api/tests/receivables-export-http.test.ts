@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const state=vi.hoisted(()=>({
- role:"USER",owner:true,positionCalls:0,isolation:"",
+ role:"USER",owner:true,paid:true,positionCalls:0,isolation:"",
  rows:[] as Array<{id:string;periodStart:string;periodEnd:string;dueDate:string;amountSatang:number}>,
  outstandingSatang:50000,
 }));
@@ -27,6 +27,10 @@ vi.mock("../src/db/client.js",()=>({
   },
  },
 }));
+vi.mock("../src/services/subscriptions.js",async()=>{
+ const {AppError}=await import("../src/security.js");
+ return {assertPlanFeature:async()=>{if(!state.paid)throw new AppError(402,"PLAN_FEATURE_DATA_EXPORT");}};
+});
 vi.mock("../src/services/financial-position.js",()=>({
  getFinancialPosition:async()=>{
   state.positionCalls++;
@@ -74,6 +78,13 @@ describe("P3 scoped receivables CSV export HTTP",()=>{
  it("permits super-admin without an owner membership",async()=>{
   state.owner=false;state.role="SUPER_ADMIN";
   expect((await invoke()).statusCode).toBe(200);
+ });
+ it("refuses the export on a plan without it, before reading any invoice",async()=>{
+  state.paid=false;
+  try{
+   expect((await invoke()).statusCode).toBe(402);
+   expect(state.positionCalls).toBe(0);
+  }finally{state.paid=true;}
  });
  it("fails closed rather than silently truncating exports over 500 records",async()=>{
   state.rows=Array.from({length:501},()=>({...record}));
